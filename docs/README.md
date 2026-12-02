@@ -12,6 +12,7 @@ Background research for the NLP final project: a web app where a solo mobile-app
 | 6 | [06-case-studies.md](06-case-studies.md) | Four solo-developer case studies with sources |
 | 7 | [07-local-dev.md](07-local-dev.md) | Run and test locally on a Mac, `.env` handling |
 | 8 | [08-routing-test-set.md](08-routing-test-set.md) | 20 labeled questions for checking routing ([JSON](routing-test-set.json)) |
+| – | [expert-roster.md](expert-roster.md) | The 8 agents, their display names and skills, and how the app loads them |
 | – | [resources.md](resources.md) | Every official link used (source for the app's Resources page) |
 
 **Key decisions so far**
@@ -19,3 +20,4 @@ Background research for the NLP final project: a web app where a solo mobile-app
 - The NLTK data is bundled in the repo, not downloaded at runtime. The spaCy model is installed from its wheel URL in `requirements.txt`.
 - `claude-haiku-5-5` with `max_tokens` ≈ 800, effort `low`, and at most 3 experts per question: about $0.002 per team answer.
 - The API key and the app password live only in environment variables, and `.env` is gitignored.
+- The 10 researched roles were merged into 4 advisors plus an orchestrator, 2 NLP owners and 1 meta agent. Agents live in `.claude/agents/`, skills in `.claude/skills/`, and per-agent facts in `knowledge/<id>/`.

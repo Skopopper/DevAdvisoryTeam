@@ -1,6 +1,8 @@
 # 5. Expert roles for a solo mobile-app developer
 
-The id is the routing key, used in [08-routing-test-set.md](08-routing-test-set.md).
+> **Update:** these 10 research roles were merged into 4 advisors for the app. See [expert-roster.md](expert-roster.md).
+
+These ids were the original routing keys; the test set now uses the merged advisor ids.
 
 | id | Expert | Covers (one line) |
 |---|---|---|

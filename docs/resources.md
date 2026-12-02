@@ -51,6 +51,23 @@ Official documentation used in this project. The app's Resources page is built f
 - [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 - [Material Design 3](https://m3.material.io/)
 - [Google Play Console Help](https://support.google.com/googleplay/android-developer/)
+- [HIG: Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)
+- [HIG: Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+- [Material 3: Color contrast](https://m3.material.io/foundations/designing/color-contrast)
+- [App Store: Creating your product page](https://developer.apple.com/app-store/product-page/)
+- [App Store Small Business Program](https://developer.apple.com/app-store/small-business-program/)
+- [Google Play: Service fees](https://support.google.com/googleplay/android-developer/answer/112622)
+- [TestFlight](https://developer.apple.com/testflight/)
+- [Google Play: Testing requirements for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [Google Play: Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469)
+- [FTC: Complying with COPPA FAQ](https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions)
+
+## Mobile frameworks and backend
+- [React Native: Get started](https://reactnative.dev/docs/environment-setup)
+- [Flutter: Set up iOS development](https://docs.flutter.dev/platform-integration/ios/setup)
+- [Flutter: Supported platforms](https://docs.flutter.dev/reference/supported-platforms)
+- [Migrate XML Views to Jetpack Compose](https://developer.android.com/develop/ui/compose/migrate)
+- [Firebase pricing](https://firebase.google.com/pricing)
 
 ## Case-study sources
 - [Widgetsmith Five Years Later: David Smith](https://www.david-smith.org/blog/2025/09/18/widgetsmith-at-five/)

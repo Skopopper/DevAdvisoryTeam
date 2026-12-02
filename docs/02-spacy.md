@@ -23,8 +23,8 @@ ruler = nlp.add_pipe("entity_ruler", before="ner")
 ruler.add_patterns([
     {"label": "PLATFORM",  "pattern": [{"LOWER": "ios"}],                       "id": "ios"},
     {"label": "PLATFORM",  "pattern": [{"LOWER": "android"}],                   "id": "android"},
-    {"label": "LANGUAGE",  "pattern": [{"LOWER": "swift"}],                     "id": "swift"},
-    {"label": "LANGUAGE",  "pattern": [{"LOWER": "kotlin"}],                    "id": "kotlin"},
+    {"label": "PROG_LANG", "pattern": [{"LOWER": "swift"}],                     "id": "swift"},
+    {"label": "PROG_LANG", "pattern": [{"LOWER": "kotlin"}],                    "id": "kotlin"},
     {"label": "FRAMEWORK", "pattern": [{"LOWER": "flutter"}],                   "id": "flutter"},
     {"label": "FRAMEWORK", "pattern": [{"LOWER": "react"}, {"LOWER": "native"}], "id": "react_native"},
     {"label": "STORE",     "pattern": [{"LOWER": "app"}, {"LOWER": "store"}],    "id": "app_store"},
@@ -40,6 +40,7 @@ doc = nlp("My Flutter app keeps getting rejected by the App Store review.")
 ```
 
 Notes:
+- Programming languages use the custom label `PROG_LANG`, because `en_core_web_sm` already has a built-in `LANGUAGE` label for human languages (English, Spanish).
 - `LOWER` token patterns match regardless of case. A plain string pattern (`"pattern": "Firebase"`) matches exact text only.
 - Keep the patterns in a JSON/JSONL file (`ruler.from_disk("patterns.jsonl")`) so the experts' term lists live outside the code.
 - Routing idea: map entity ids to experts (`swift → ios_engineer`, `flutter → cross_platform_engineer`, `app_store → aso_marketing + qa_release`). Add NLTK keyword matches, then pick the top 1–3 experts.
