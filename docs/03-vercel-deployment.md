@@ -44,13 +44,25 @@ Browser (static HTML/JS in /public)
    │  POST /api/chat  {message, expert|"team", password}
    ▼
 FastAPI app on Vercel (one Python function)
-   ├─ password check (env APP_PASSWORD)
+   ├─ password check (env APP_PASSWORD, or the optional GUEST_KEY)
    ├─ NLP: NLTK (tokens, stopwords, VADER, keywords) + spaCy (ents, noun chunks, EntityRuler)
    ├─ router: entities + keywords → 1–3 experts
    └─ Claude API (claude-haiku-5-5), key in env ANTHROPIC_API_KEY
    ▼
 JSON {nlp: {...}, routing: [...], answers: [...]}
 ```
+
+## Secret-link guest access (`GUEST_KEY`)
+To let someone (for example a grader) open the app without typing the password, add an optional environment variable in Vercel → Project → Settings → Environment Variables:
+
+| Variable | Purpose |
+|---|---|
+| `GUEST_KEY` | A second secret that works like the password. Optional: if unset or empty, only `APP_PASSWORD` works. |
+
+Then share a link in the form `https://<your-app>.vercel.app/?key=<GUEST_KEY value>`. It works on every page (Chat and Resources). The page checks the key with `/api/login`, keeps it for that browser tab only (like a typed password), and removes `?key=` from the address bar. A wrong key just shows the normal password screen.
+
+- Choose a long random value, and keep it out of the repo, chat logs and screenshots; anyone with the link can use the app and spend your Claude credits.
+- To revoke access, change or delete `GUEST_KEY` in Vercel and redeploy.
 
 **If it ever doesn't fit** (for example, a later switch to `en_core_web_md`/`lg` or extra libraries), in order of preference:
 1. Enable **Large Functions** (beta, up to 5 GB). New projects are eligible by default; existing ones set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1`.

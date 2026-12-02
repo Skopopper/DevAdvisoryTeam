@@ -1,5 +1,7 @@
 // Shared helpers: password gate + API calls. The password lives in sessionStorage
 // for this tab only and is sent as a header; the server checks it on every request.
+// A secret link (?key=...) logs in without typing; the key is verified like a typed
+// password and then removed from the address bar.
 const PW_KEY = "dat.pw";
 
 function storageGet(store, key) {
@@ -36,14 +38,23 @@ function lock() {
   document.getElementById("password").focus();
 }
 
+// Reads ?key=... and removes it from the address bar right away (kept: other params, hash).
+function takeKeyFromUrl() {
+  const url = new URL(window.location.href);
+  const key = url.searchParams.get("key");
+  if (key === null) return null;
+  url.searchParams.delete("key");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  return key;
+}
+
 // Calls onReady() once a valid password is available.
 function setupGate(onReady) {
   const form = document.getElementById("login-form");
   const err = document.getElementById("login-error");
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    err.textContent = "";
-    const pw = document.getElementById("password").value;
+
+  // Returns "ok", "wrong" or an error message string.
+  async function tryLogin(pw) {
     try {
       const res = await fetch("/api/login", {
         method: "POST",
@@ -55,17 +66,33 @@ function setupGate(onReady) {
         storageSet(sessionStorage, PW_KEY, pw);
         document.getElementById("login").hidden = true;
         onReady();
-      } else if (res.status === 401) {
-        err.textContent = "Wrong password.";
-      } else {
-        err.textContent = (await res.json().catch(() => ({}))).detail || `Server error (${res.status}).`;
+        return "ok";
       }
+      if (res.status === 401) return "wrong";
+      return (await res.json().catch(() => ({}))).detail || `Server error (${res.status}).`;
     } catch {
-      err.textContent = "Could not reach the server.";
+      return "Could not reach the server.";
     }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    const result = await tryLogin(document.getElementById("password").value);
+    if (result === "wrong") err.textContent = "Wrong password.";
+    else if (result !== "ok") err.textContent = result;
   });
   document.querySelectorAll(".js-lock").forEach((b) => b.addEventListener("click", lock));
-  if (password) onReady(); else lock();
+
+  const key = takeKeyFromUrl();
+  if (key) {
+    // Secret link: a wrong key falls back to the normal password screen.
+    tryLogin(key).then((result) => { if (result !== "ok") lock(); });
+  } else if (password) {
+    onReady();
+  } else {
+    lock();
+  }
 }
 
 function escapeHtml(s) {

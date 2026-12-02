@@ -23,6 +23,7 @@ cp .env.example .env    # then edit .env in your editor
 |---|---|
 | `ANTHROPIC_API_KEY` | Claude API key (server-side only) |
 | `APP_PASSWORD` | Password for the app's login screen |
+| `GUEST_KEY` | Optional second secret for `?key=` links (see [03-vercel-deployment.md](03-vercel-deployment.md)); unset = off |
 | `MAX_EXPERTS` | Optional, 1–3 (default 3) |
 
 - `.gitignore` lists `.env`, `.env.*` (except `.env.example`) and `.vercel/`. Check with `git check-ignore .env`.

@@ -264,3 +264,51 @@ def test_auto_mode_advisors_answer_normally(monkeypatch):
 
     body, calls = _chat_with_fake_ask(monkeypatch, "auto", TEAM_Q)
     assert body["merged"] is None and calls and not any(TEAM_INPUT_NOTE in c for c in calls)
+
+
+# ---------- secret-link (guest key) login ----------
+# Fake values only; real keys live in environment variables, never in the repo.
+def _gate_client(monkeypatch, guest=None):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("APP_PASSWORD", "test-only-pw")
+    if guest is None:
+        monkeypatch.delenv("GUEST_KEY", raising=False)
+    else:
+        monkeypatch.setenv("GUEST_KEY", guest)
+    from api.index import app
+
+    return TestClient(app)
+
+
+def _login(client, pw):
+    return client.post("/api/login", json={"password": pw}).status_code
+
+
+def test_app_password_works_with_guest_key_set(monkeypatch):
+    c = _gate_client(monkeypatch, guest="test-guest-key")
+    assert _login(c, "test-only-pw") == 204
+    assert c.get("/api/experts", headers={"X-App-Password": "test-only-pw"}).status_code == 200
+
+
+def test_guest_key_works(monkeypatch):
+    c = _gate_client(monkeypatch, guest="test-guest-key")
+    assert _login(c, "test-guest-key") == 204
+    assert c.get("/api/experts", headers={"X-App-Password": "test-guest-key"}).status_code == 200
+
+
+def test_wrong_key_fails(monkeypatch):
+    c = _gate_client(monkeypatch, guest="test-guest-key")
+    assert _login(c, "not-the-key") == 401
+    assert _login(c, "test-guest-key-extra") == 401
+    assert c.get("/api/experts", headers={"X-App-Password": "not-the-key"}).status_code == 401
+
+
+@pytest.mark.parametrize("guest", [None, ""])
+def test_unset_or_empty_guest_key_does_not_open_the_gate(monkeypatch, guest):
+    c = _gate_client(monkeypatch, guest=guest)
+    assert _login(c, "") == 401                 # empty submission never matches an empty GUEST_KEY
+    assert _login(c, "test-guest-key") == 401   # only APP_PASSWORD works
+    assert c.get("/api/experts").status_code == 401                                    # no header
+    assert c.get("/api/experts", headers={"X-App-Password": ""}).status_code == 401    # empty header
+    assert _login(c, "test-only-pw") == 204

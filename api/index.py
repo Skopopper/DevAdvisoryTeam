@@ -4,7 +4,8 @@ Modes: "auto" (router picks up to 3 stage advisors), "team" (same, then Amara me
 "orchestrator" (Amara alone: what's next / on track), or one advisor id. The trend scout
 (web search) is only reachable by picking it; the router never returns it.
 
-Routes (all under /api; everything except /api/login needs the X-App-Password header):
+Routes (all under /api; everything except /api/login needs the X-App-Password header,
+whose value may be APP_PASSWORD or the optional GUEST_KEY):
   POST /api/login      {password}                     -> 204 or 401
   GET  /api/experts                                   -> display names + personas (from .claude/agents)
   POST /api/analyze    {message}                      -> NLTK + spaCy analysis and routing
@@ -52,10 +53,20 @@ app = FastAPI(title="DevAdvisoryTeam", docs_url=None, redoc_url=None)
 
 # ---------- password gate ----------
 def _password_ok(pw: str | None) -> bool:
+    """APP_PASSWORD (required) or the optional GUEST_KEY (secret-link login) opens the gate.
+
+    An unset or empty GUEST_KEY is ignored, and an empty submission never matches.
+    """
     expected = os.environ.get("APP_PASSWORD", "")
     if not expected:
         raise HTTPException(500, "APP_PASSWORD is not configured on the server.")
-    return bool(pw) and hmac.compare_digest(pw.encode(), expected.encode())
+    if not pw:
+        return False
+    guest = os.environ.get("GUEST_KEY", "")
+    got = pw.encode()
+    ok_password = hmac.compare_digest(got, expected.encode())
+    ok_guest = bool(guest) and hmac.compare_digest(got, guest.encode())  # evaluated even if the password matched
+    return ok_password or ok_guest
 
 
 def require_password(x_app_password: str | None = Header(default=None)) -> None:
