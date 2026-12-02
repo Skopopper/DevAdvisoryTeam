@@ -1,0 +1,22 @@
+[
+  {"id": 1,  "question": "Should I build my first app in Swift or Flutter if I want to be on iOS and Android eventually?", "must": ["cross_platform_engineer", "ios_engineer"], "may": ["product_strategist", "android_engineer"]},
+  {"id": 2,  "question": "My app got rejected by App Store review under guideline 4.3 spam. What do I do?", "must": ["qa_release"], "may": ["legal_privacy", "ios_engineer"]},
+  {"id": 3,  "question": "How much should I charge for a habit tracker: subscription or one-time purchase?", "must": ["monetization"], "may": ["product_strategist"]},
+  {"id": 4,  "question": "What keywords and screenshots will help my app rank higher in the App Store?", "must": ["aso_marketing"], "may": ["ux_designer"]},
+  {"id": 5,  "question": "How do I set up Firebase authentication and push notifications in React Native?", "must": ["backend_engineer", "cross_platform_engineer"], "may": []},
+  {"id": 6,  "question": "I'm so frustrated, my Android app crashes on Samsung phones but not on my Pixel.", "must": ["android_engineer", "qa_release"], "may": []},
+  {"id": 7,  "question": "Do I need a privacy policy if my app only stores data locally? What about the Google Play Data safety form?", "must": ["legal_privacy"], "may": ["aso_marketing"]},
+  {"id": 8,  "question": "How can I tell if my app idea is worth building before I spend three months on it?", "must": ["product_strategist"], "may": ["aso_marketing"]},
+  {"id": 9,  "question": "My onboarding has five screens and users drop off on the second one. How should I redesign it?", "must": ["ux_designer"], "may": ["product_strategist"]},
+  {"id": 10, "question": "How do I add a home screen widget in SwiftUI and share data with the main app?", "must": ["ios_engineer"], "may": []},
+  {"id": 11, "question": "Is a 7-day free trial or a 3-day free trial better for converting users to a yearly plan?", "must": ["monetization"], "may": ["aso_marketing"]},
+  {"id": 12, "question": "Plan my launch: I have $500, no audience, and the app goes live on the App Store and Google Play next month.", "must": ["aso_marketing"], "may": ["product_strategist", "monetization"]},
+  {"id": 13, "question": "My Firebase bill jumped to $200 this month. How do I cut backend costs?", "must": ["backend_engineer"], "may": ["monetization"]},
+  {"id": 14, "question": "What's the best way to beta test with real users through TestFlight before release?", "must": ["qa_release", "ios_engineer"], "may": []},
+  {"id": 15, "question": "Should I migrate my Kotlin XML layouts to Jetpack Compose, or is that a waste of time for a solo dev?", "must": ["android_engineer"], "may": ["product_strategist"]},
+  {"id": 16, "question": "My app is aimed at kids. What rules do I need to follow for COPPA and the App Store Kids category?", "must": ["legal_privacy"], "may": ["qa_release", "aso_marketing"]},
+  {"id": 17, "question": "Is my app icon and color scheme accessible enough for people with color blindness?", "must": ["ux_designer"], "may": []},
+  {"id": 18, "question": "Should I add ads to my free app or keep it ad-free and use a paywall?", "must": ["monetization"], "may": ["ux_designer"]},
+  {"id": 19, "question": "I want to rebuild my iOS-only app for Android. Flutter, React Native, or native Kotlin?", "must": ["cross_platform_engineer", "android_engineer"], "may": ["product_strategist"]},
+  {"id": 20, "question": "Give me a 90-day plan to go from idea to a profitable app as a solo developer.", "must": ["product_strategist"], "may": ["aso_marketing", "monetization", "orchestrator"]}
+]
