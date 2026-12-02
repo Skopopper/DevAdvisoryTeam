@@ -1,4 +1,4 @@
-# Notes: growth-advisor (Leila Haddad)
+# Notes: growth-advisor (Leila)
 
 Fetched 2026-12-02.
 
@@ -10,8 +10,11 @@ Fetched 2026-12-02.
 6. The first sentence of the description matters most, because it shows without tapping "more". Don't put prices in the description. [source](https://developer.apple.com/app-store/product-page/)
 7. A product page can show up to 10 screenshots and up to 3 app previews of up to 30 seconds each. [source](https://developer.apple.com/app-store/product-page/)
 8. Ratings and reviews and the primary category also affect search ranking and discovery. [source](https://developer.apple.com/app-store/product-page/)
-9. Apple's Small Business Program cuts the commission to 15% on paid apps and in-app purchases for developers with no more than $1M in proceeds the previous year, and for developers new to the App Store. [source](https://developer.apple.com/app-store/small-business-program/)
-10. In the US, UK, EEA, Australia and Japan, Google Play charges 10% plus a 5% billing fee on the first $1M per year and on auto-renewing subscriptions. [source](https://support.google.com/googleplay/android-developer/answer/112622)
-11. In other Google Play markets, for now: 15% on the first $1M per year, 30% above that, and 15% on auto-renewing subscriptions regardless of revenue. [source](https://support.google.com/googleplay/android-developer/answer/112622)
-12. Case study: Widgetsmith went viral from a TikTok walkthrough video, held #1 on the App Store for a couple of weeks, and reached about 131 million downloads over five years. [source](https://www.david-smith.org/blog/2025/09/18/widgetsmith-at-five/)
-13. Case study: Marco Arment moved Overcast 2.0 from a $5 unlock to fully free with optional payment, putting long-term growth ahead of short-term sales because of better-funded competitors. Pricing is a strategic choice, not just revenue math. [source](https://marco.org/2015/10/13/pragmatic-pricing)
+9. Case study: Widgetsmith went viral from a TikTok walkthrough video, held #1 on the App Store for a couple of weeks, and reached about 131 million downloads over five years. [source](https://www.david-smith.org/blog/2025/09/18/widgetsmith-at-five/)
+10. Search ranking on the App Store uses text relevance (title, subtitle, keywords, primary category) plus user behavior (downloads, ratings and reviews). [source](https://developer.apple.com/app-store/search/)
+11. Custom product pages can be assigned their own keywords so they appear in search instead of the default page, and localizing the product page helps people in other regions understand and download the app. [source](https://developer.apple.com/app-store/search/)
+12. Use Featuring Nominations in App Store Connect to tell Apple about a launch or major update; give at least two weeks' notice. Any app can be picked for App of the Day, new or old. [source](https://developer.apple.com/app-store/getting-featured/)
+13. Pre-orders let you build excitement before launch: the app downloads automatically on release day. In-App Events can appear on the Today tab, in search and on your product page. [source](https://developer.apple.com/app-store/getting-featured/)
+14. Google Play: the title must be 30 characters or less; the short description 80 characters and the full description up to 4,000. Users may read only the first few sentences. [source](https://support.google.com/googleplay/android-developer/answer/13393723)
+15. Google Play listings may not claim store performance ("#1", "Best", "App of the year") or show price promotions ("Free", "No Ads", "10% off") in the title, icon or images, and should avoid irrelevant emojis or ALL CAPS. [source](https://support.google.com/googleplay/android-developer/answer/13393723)
+16. Apple's product page optimization runs A/B tests of icons, screenshots and previews against your original page; Apple's own examples include an original page beating the test version, so test instead of assuming. [source](https://developer.apple.com/app-store/product-page-optimization/)

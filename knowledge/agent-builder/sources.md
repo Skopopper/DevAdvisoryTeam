@@ -1,4 +1,4 @@
-# Sources: agent-builder (Aroha Ngata)
+# Sources: agent-builder (Aroha)
 
 | Source | What it covers |
 |---|---|

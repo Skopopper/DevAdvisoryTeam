@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>DevAdvisoryTeam</title>
+  <meta name="description" content="Chat with an AI advisory team that takes a non-coding founder from app idea to launch and beyond. Every message is analyzed with NLTK and spaCy.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Password gate -->
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true">◆</span> DevAdvisoryTeam</div>
+      <p class="muted">Your app team, from idea to launch and beyond.</p>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary">Enter</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="DevAdvisoryTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">DevAdvisoryTeam</span><span class="brand-short">DAT</span></a>
+    <nav class="nav">
+      <a href="./" aria-current="page">Chat</a>
+      <a href="resources.html">Resources</a>
+      <button id="new-chat" class="btn btn-ghost" type="button">New chat</button>
+      <button class="btn btn-ghost js-lock" type="button">Lock</button>
+    </nav>
+  </header>
+
+  <section class="team" aria-label="Choose who answers">
+    <div id="team-wrap" class="team-wrap">
+      <button type="button" class="strip-nav strip-nav-left" data-dir="-1" aria-label="Scroll advisors left" tabindex="-1">‹</button>
+      <div id="team-strip" class="team-strip" role="radiogroup" aria-label="Who answers"></div>
+      <button type="button" class="strip-nav strip-nav-right" data-dir="1" aria-label="Scroll advisors right" tabindex="-1">›</button>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="chat" aria-label="Conversation">
+      <div id="messages" class="messages" aria-live="polite">
+        <div id="empty" class="empty">
+          <h1>Ask your advisory team</h1>
+          <p class="muted">Every message is analyzed with NLTK and spaCy first. The analysis picks up to three of the eight stage advisors, or you can choose one yourself. Ask Amara what to do next.</p>
+          <div class="examples">
+            <button type="button" class="chip js-example">How can I tell if my app idea is worth building?</button>
+            <button type="button" class="chip js-example">I don't code. Should I build with Cursor, Lovable or Replit?</button>
+            <button type="button" class="chip js-example">Ads, subscription or one-time purchase for a habit tracker?</button>
+          </div>
+        </div>
+      </div>
+
+      <form id="composer" class="composer">
+        <div class="composer-mode muted" id="mode-label"></div>
+        <div class="composer-row">
+          <textarea id="input" rows="1" maxlength="2000" placeholder="Ask about your app…" aria-label="Your message"></textarea>
+          <!-- Reserved for speech input (mic button) later -->
+          <div id="mic-slot" class="mic-slot"></div>
+          <button id="send" class="btn btn-primary" type="submit" aria-label="Send">Send</button>
+        </div>
+        <div class="composer-meta muted"><span id="count">0</span>/2000 · Enter to send, Shift+Enter for a new line</div>
+      </form>
+    </section>
+
+    <aside class="analysis" aria-label="Message analysis">
+      <details id="analysis-details" open>
+        <summary><h2>Analysis</h2><span class="muted small">NLTK + spaCy</span></summary>
+        <div id="analysis-body" class="analysis-body">
+          <p class="muted">Send a message to see its tokens, sentiment, keywords, entities and routing.</p>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

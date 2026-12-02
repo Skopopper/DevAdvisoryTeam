@@ -1,0 +1,75 @@
+{"label": "PLATFORM", "pattern": [{"LOWER": "ios"}], "id": "ios"}
+{"label": "PLATFORM", "pattern": [{"LOWER": "ipados"}], "id": "ios"}
+{"label": "PLATFORM", "pattern": [{"LOWER": "iphone"}], "id": "ios"}
+{"label": "PLATFORM", "pattern": [{"LOWER": "android"}], "id": "android"}
+{"label": "PROG_LANG", "pattern": [{"LOWER": "swift"}], "id": "swift"}
+{"label": "PROG_LANG", "pattern": [{"LOWER": "swiftui"}], "id": "swift"}
+{"label": "PROG_LANG", "pattern": [{"LOWER": "kotlin"}], "id": "kotlin"}
+{"label": "PROG_LANG", "pattern": [{"LOWER": "dart"}], "id": "dart"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "flutter"}], "id": "flutter"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "react"}, {"LOWER": "native"}], "id": "react_native"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "react-native"}], "id": "react_native"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "expo"}], "id": "react_native"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "jetpack"}, {"LOWER": "compose"}], "id": "jetpack_compose"}
+{"label": "FRAMEWORK", "pattern": [{"LOWER": "widgetkit"}], "id": "widgetkit"}
+{"label": "STORE", "pattern": [{"LOWER": "app"}, {"LOWER": "store"}], "id": "app_store"}
+{"label": "STORE", "pattern": [{"LOWER": "appstore"}], "id": "app_store"}
+{"label": "STORE", "pattern": [{"LOWER": "google"}, {"LOWER": "play"}], "id": "google_play"}
+{"label": "STORE", "pattern": [{"LOWER": "play"}, {"LOWER": "store"}], "id": "google_play"}
+{"label": "STORE", "pattern": [{"LOWER": "testflight"}], "id": "testflight"}
+{"label": "BACKEND", "pattern": [{"LOWER": "firebase"}], "id": "firebase"}
+{"label": "BACKEND", "pattern": [{"LOWER": "supabase"}], "id": "supabase"}
+{"label": "BACKEND", "pattern": [{"LOWER": "firestore"}], "id": "firebase"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "cursor"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "lovable"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "bolt"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "bolt.new"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "replit"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "v0"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "claude"}, {"LOWER": "code"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "windsurf"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "copilot"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "flutterflow"}], "id": "ai_builder"}
+{"label": "AI_TOOL", "pattern": [{"LOWER": "rork"}], "id": "ai_builder"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "admob"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "applovin"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "applovin"}, {"LOWER": "max"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "unity"}, {"LOWER": "ads"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "meta"}, {"LOWER": "audience"}, {"LOWER": "network"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "audience"}, {"LOWER": "network"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "ironsource"}], "id": "ad_network"}
+{"label": "AD_NETWORK", "pattern": [{"LOWER": "google"}, {"LOWER": "ad"}, {"LOWER": "manager"}], "id": "ad_network"}
+{"label": "PAYMENTS", "pattern": [{"LOWER": "stripe"}], "id": "payments"}
+{"label": "PAYMENTS", "pattern": [{"LOWER": "revenuecat"}], "id": "payments"}
+{"label": "PAYMENTS", "pattern": [{"LOWER": "storekit"}], "id": "payments"}
+{"label": "PAYMENTS", "pattern": [{"LOWER": "play"}, {"LOWER": "billing"}], "id": "payments"}
+{"label": "ANALYTICS", "pattern": [{"LOWER": "mixpanel"}], "id": "analytics"}
+{"label": "ANALYTICS", "pattern": [{"LOWER": "amplitude"}], "id": "analytics"}
+{"label": "ANALYTICS", "pattern": [{"LOWER": "posthog"}], "id": "analytics"}
+{"label": "ANALYTICS", "pattern": [{"LOWER": "firebase"}, {"LOWER": "analytics"}], "id": "analytics"}
+{"label": "ANALYTICS", "pattern": [{"LOWER": "google"}, {"LOWER": "analytics"}], "id": "analytics"}
+{"label": "PRIVACY_FW", "pattern": [{"LOWER": "att"}], "id": "att"}
+{"label": "PRIVACY_FW", "pattern": [{"LOWER": "app"}, {"LOWER": "tracking"}, {"LOWER": "transparency"}], "id": "att"}
+{"label": "PRIVACY_FW", "pattern": [{"LOWER": "idfa"}], "id": "att"}
+{"label": "PRIVACY_FW", "pattern": [{"LOWER": "skadnetwork"}], "id": "att"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "tiktok"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "instagram"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "youtube"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "reddit"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "product"}, {"LOWER": "hunt"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "x"}, {"LOWER": "twitter"}], "id": "social"}
+{"label": "SOCIAL", "pattern": [{"LOWER": "twitter"}], "id": "social"}
+{"label": "DESIGN_TOOL", "pattern": [{"LOWER": "figma"}], "id": "figma"}
+{"label": "BIZ", "pattern": [{"LOWER": "llc"}], "id": "llc"}
+{"label": "BIZ", "pattern": [{"LOWER": "ein"}], "id": "ein"}
+{"label": "BIZ", "pattern": [{"LOWER": "irs"}], "id": "irs"}
+{"label": "BIZ", "pattern": [{"LOWER": "d-u-n-s"}], "id": "duns"}
+{"label": "BIZ", "pattern": [{"LOWER": "duns"}], "id": "duns"}
+{"label": "BIZ", "pattern": [{"LOWER": "w-8ben"}], "id": "tax_form"}
+{"label": "BIZ", "pattern": [{"LOWER": "w-9"}], "id": "tax_form"}
+{"label": "BIZ", "pattern": [{"LOWER": "w9"}], "id": "tax_form"}
+{"label": "BIZ", "pattern": [{"LOWER": "1099"}], "id": "tax_form"}
+{"label": "BIZ", "pattern": [{"LOWER": "vat"}], "id": "vat"}
+{"label": "BIZ", "pattern": [{"LOWER": "sales"}, {"LOWER": "tax"}], "id": "vat"}
+{"label": "BIZ", "pattern": [{"LOWER": "sole"}, {"LOWER": "proprietor"}], "id": "sole_prop"}
+{"label": "BIZ", "pattern": [{"LOWER": "sole"}, {"LOWER": "proprietorship"}], "id": "sole_prop"}

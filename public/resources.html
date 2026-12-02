@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Resources · DevAdvisoryTeam</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true">◆</span> DevAdvisoryTeam</div>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary">Enter</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="DevAdvisoryTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">DevAdvisoryTeam</span><span class="brand-short">DAT</span></a>
+    <nav class="nav">
+      <a href="./">Chat</a>
+      <a href="resources.html" aria-current="page">Resources</a>
+      <button class="btn btn-ghost js-lock" type="button">Lock</button>
+    </nav>
+  </header>
+
+  <main class="page">
+    <h1>Resources</h1>
+    <p class="muted">Official documentation behind the NLP analysis, the advisors' knowledge and the app itself. Built from <code>docs/resources.md</code>.</p>
+    <div id="resources" class="resource-grid"></div>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="resources.js"></script>
+</body>
+</html>

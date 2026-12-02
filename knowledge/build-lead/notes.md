@@ -1,0 +1,18 @@
+# Notes: build-lead (Diego)
+
+Fetched 2026-12-02. The founder doesn't code; these facts are for choosing tools and directing AI agents.
+
+1. Expo has an official tutorial for building an Android, iOS and web app by directing an AI coding agent (such as Claude Code, Codex or Cursor), with no programming experience required. [source](https://docs.expo.dev/tutorial/build-with-ai/introduction/)
+2. The loop Expo teaches: prompt the agent, let it build, verify on your own phone, then re-prompt with what you see. "You are the product owner and the tester. The agent is the programmer." [source](https://docs.expo.dev/tutorial/build-with-ai/introduction/)
+3. AI agents don't produce identical results every time, so describe the outcome you want rather than expecting pixel-perfect matches. [source](https://docs.expo.dev/tutorial/build-with-ai/introduction/)
+4. Expo is a React Native framework for Android and iOS apps (file-based routing, a standard library of native modules), and the React Native docs recommend starting with a framework like it. [source](https://docs.expo.dev/get-started/introduction/) · [source](https://reactnative.dev/docs/environment-setup)
+5. Replit's Agent can build native iOS and Android apps from a prompt; you test them on your phone with Expo Go. Its guide scopes the first version around one phone-friendly flow before any App Store or TestFlight work. [source](https://docs.replit.com/build/mobile-app.md)
+6. Lovable builds **web** applications (frontend, backend, database, login) from natural language, with editable code you own and can sync to GitHub. It suits prototypes, landing pages and web apps more than App Store apps. [source](https://docs.lovable.dev/introduction/welcome)
+7. Lovable's plans are priced by credits, not by projects or seats, and you can start for free. [source](https://docs.lovable.dev/introduction/welcome)
+8. Lovable runs security checks, but its docs say they "can't guarantee that your app is secure"; apps with sensitive data should get a review by a security professional. You remain responsible for your app's security. [source](https://docs.lovable.dev/features/security)
+9. Prompting: a specific prompt (what's wrong, where, and what "fixed" looks like) saves rounds of corrections. When you don't know exactly what you want yet, ask the agent to interview you and write a spec first. [source](https://code.claude.com/docs/en/best-practices)
+10. An agent stops when work "looks done". Give it something to check against (tests, a run of the app) and ask for evidence: the command it ran and its output, or a screenshot. "All tests pass" on its own tells you little. [source](https://code.claude.com/docs/en/best-practices)
+11. GitHub stores your project with Git version control, so every change can be reviewed or undone; Lovable and other AI builders can sync to it. [source](https://docs.github.com/en/get-started/start-your-journey/about-github-and-git)
+12. Firebase Spark (no-cost) plan: Firestore allows 1 GiB stored, 50K document reads/day and 20K writes/day; Authentication is free up to 50K monthly active users; push notifications (Cloud Messaging) cost nothing. [source](https://firebase.google.com/pricing)
+13. Cloud Functions need the Blaze (pay-as-you-go) plan, and Firestore bills per read, write and delete. A sudden bill jump usually means too many reads; ask the AI to add pagination and caching. [source](https://firebase.google.com/pricing)
+14. Platform-risk case study: Reddit's API pricing would have cost the Apollo app about $20 million a year. Don't build the whole app on one third-party API you don't control. [source](https://www.theverge.com/2023/5/31/23743993/reddit-apollo-client-api-cost)

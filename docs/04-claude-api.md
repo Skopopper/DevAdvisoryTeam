@@ -42,12 +42,26 @@ Notes for Haiku 5.5:
 - Assistant prefill and non-default `temperature`/`top_p` return a 400 error, so don't send them.
 - Haiku 5.5 has no server-side refusal fallback, so always check `stop_reason`.
 
+## Web search (trend scout only)
+The trend scout (`trend-scout`, Jonas) is the only agent with a tool. Its frontmatter sets `web_search_max_uses: 3`, and `advisor/claude_client.py` adds:
+```python
+tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]
+```
+- **Model support:** `claude-haiku-5-5` is on the web search tool's supported-models list. The app uses the basic `web_search_20250305` version (no dynamic filtering).
+- **Limit:** `max_uses` caps searches per request. Going over doesn't raise an error: the `web_search_tool_result` block's `content` is an error object with `error_code: "max_uses_exceeded"` (a success is a list). The app checks for it and adds a note.
+- **Citations:** always on for web search, and they must be shown to users. The app collects the cited URLs into `sources[]` and lists them under the answer.
+- **`pause_turn`:** if the server-side tool loop pauses, resend the user message plus the paused assistant content (no extra "continue" message). The app does this at most twice.
+- **Cost:** $10 per 1,000 searches plus the search results as input tokens. With up to 3 searches and `max_tokens` 2000, one scout answer costs up to about $0.03, roughly 15× a team answer, which is why it is on-demand only.
+
+Source: [Web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool).
+
 ## Cost controls
 | Lever | Setting |
 |---|---|
 | Model | `claude-haiku-5-5`: **$0.10 / $0.50 per 1M input / output tokens** (prompts up to 100K) |
 | Output cap | `max_tokens` 600–800 per expert; also ask for "≤ 150 words" in the system prompt |
 | Experts per question | Router picks **at most 3** (`MAX_EXPERTS=3` env var); single-expert mode = 1 call |
+| Web search | Trend scout only, on demand, `max_uses: 3` (≈ $0.03 per answer at most) |
 | Team mode | Run the selected experts, then one short orchestrator call (`max_tokens` ≈ 500) to merge their answers |
 | Input size | Send only the relevant knowledge snippets, not whole folders; cap user message length (e.g. 2,000 chars) |
 | Abuse | Password gate plus a monthly **spend limit** in the Claude Console |

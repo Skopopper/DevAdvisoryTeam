@@ -1,6 +1,6 @@
 # DevAdvisoryTeam: research docs
 
-Background research for the NLP final project: a web app where a solo mobile-app developer chats with one AI expert or the whole advisory team. NLTK and spaCy analyze each message, and the results are shown on screen and used to route the question.
+Background research for the NLP final project: a web app where a non-coding founder, who builds apps with AI coding tools, chats with one AI advisor or the whole advisory team. NLTK and spaCy analyze each message, and the results are shown on screen and used to route the question.
 
 | # | File | Topic |
 |---|---|---|
@@ -20,4 +20,4 @@ Background research for the NLP final project: a web app where a solo mobile-app
 - The NLTK data is bundled in the repo, not downloaded at runtime. The spaCy model is installed from its wheel URL in `requirements.txt`.
 - `claude-haiku-5-5` with `max_tokens` ≈ 800, effort `low`, and at most 3 experts per question: about $0.002 per team answer.
 - The API key and the app password live only in environment variables, and `.env` is gitignored.
-- The 10 researched roles were merged into 4 advisors plus an orchestrator, 2 NLP owners and 1 meta agent. Agents live in `.claude/agents/`, skills in `.claude/skills/`, and per-agent facts in `knowledge/<id>/`.
+- The 10 researched roles became 8 stage advisors (idea → design → build → test & release → launch → revenue → after launch → business), an on-demand trend scout with web search, a Chief of Staff (orchestrator), 2 NLP owners and 1 meta agent; see [expert-roster.md](expert-roster.md). Agents live in `.claude/agents/`, skills in `.claude/skills/`, and per-agent facts in `knowledge/<id>/`.

@@ -1,12 +1,10 @@
-# Sources: growth-advisor (Leila Haddad)
+# Sources: growth-advisor (Leila)
 
 | Source | What it covers |
 |---|---|
+| [App Store search](https://developer.apple.com/app-store/search/) | How search ranking works, keyword rules, popular vs less common terms |
 | [App Store: Creating your product page](https://developer.apple.com/app-store/product-page/) | Name, subtitle, keywords, promotional text, screenshots, previews (ASO basics) |
-| [App Store Small Business Program](https://developer.apple.com/app-store/small-business-program/) | 15% commission for developers under $1M in proceeds |
-| [Google Play: Service fees](https://support.google.com/googleplay/android-developer/answer/112622) | Play's fee tiers for apps, in-app products and subscriptions |
-| [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) | Payment and subscription rules (section 3.1) |
-| [Google Play Console Help](https://support.google.com/googleplay/android-developer/) | Store listing and monetization help |
+| [App Store: Getting featured](https://developer.apple.com/app-store/getting-featured/) | Featuring nominations, App of the Day, pre-orders, In-App Events |
+| [App Store: Product page optimization](https://developer.apple.com/app-store/product-page-optimization/) | A/B testing icons, screenshots and previews |
+| [Google Play: Best practices for your store listing](https://support.google.com/googleplay/android-developer/answer/13393723) | Title and description limits, banned claims and promo text |
 | [Widgetsmith Five Years Later](https://www.david-smith.org/blog/2025/09/18/widgetsmith-at-five/) | Case study: viral TikTok growth |
-| [Sub Club: Lessons from 50M downloads](https://subclub.com/episode/lessons-learned-from-50-million-downloads-david-smith-widgetsmith) | Case study: David Smith on subscriptions |
-| [Pragmatic app pricing: Marco Arment](https://marco.org/2015/10/13/pragmatic-pricing) | Case study: switching Overcast to free plus optional payment |

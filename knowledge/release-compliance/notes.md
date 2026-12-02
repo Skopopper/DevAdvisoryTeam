@@ -1,4 +1,4 @@
-# Notes: release-compliance (Kwame Mensah)
+# Notes: release-compliance (Kwame)
 
 Fetched 2026-12-02. These describe what the rules say; they are not legal advice.
 

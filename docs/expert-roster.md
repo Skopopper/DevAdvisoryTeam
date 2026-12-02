@@ -1,43 +1,68 @@
 # Expert roster
 
-Eight agents, defined once in `.claude/agents/<id>.md`. **These files are the single source.** Claude Code uses them as subagents, and the live app loads the orchestrator and advisor prompts from the same files (never copied into app code).
+Thirteen agents, defined once in `.claude/agents/<id>.md`. **These files are the single source.** Claude Code uses them as subagents, and the live app loads the Chief of Staff, stage advisor and trend scout prompts from the same files (never copied into app code).
 
-| id | Display name | Job | Shared skills | In the app |
+The app's user is a **non-coding founder** (CEO / "ideas person") whose apps are vibe-coded with AI tools. The advisors follow an app's life in eight stages.
+
+## In the app (10)
+
+| Stage | id | Display name | Job | In the app |
 |---|---|---|---|---|
-| `orchestrator` | Amara Okafor | Picks up to 3 advisors from the NLP analysis and merges their answers into one plan | nlp-signals, routing-map, advisor-answer | Team mode |
-| `nltk-expert` | Mateus Oliveira | Owns NLTK tokens, keywords and VADER sentiment, plus their on-screen explanation | nlp-signals, official-sources | Analysis panel (dev agent) |
-| `spacy-expert` | Yuki Tanaka | Owns spaCy entities, noun chunks and the EntityRuler app-dev patterns | nlp-signals, routing-map, official-sources | Analysis panel (dev agent) |
-| `agent-builder` | Aroha Ngata | Meta agent: maintains agents, skills and knowledge; re-runs the routing tests | routing-map, official-sources | No (dev only) |
-| `product-designer` | Priya Raman | Idea validation, MVP scope, roadmap, onboarding, UX, accessibility | nlp-signals, advisor-answer, official-sources | Advisor |
-| `mobile-engineer` | Diego Hernández | iOS, Android, Flutter, React Native, Firebase and backend costs | nlp-signals, advisor-answer, official-sources | Advisor |
-| `growth-advisor` | Leila Haddad | ASO, launch plans, pricing, trials, paywalls, ads | nlp-signals, advisor-answer, official-sources | Advisor |
-| `release-compliance` | Kwame Mensah | Testing, betas, app review, privacy policies, Data safety, COPPA | nlp-signals, advisor-answer, official-sources | Advisor |
+| — | `orchestrator` | Amara | Chief of Staff / PM: routes, merges team answers, and keeps the founder on track (stage, next milestone, suggested date). Answers alone when picked or when nothing routes | Team mode merger, own card, fallback |
+| 1 | `idea-validation` | Ingrid | Idea validation, market and competitor research, target customer, demand tests, MVP scope | Stage advisor |
+| 2 | `product-designer` | Priya | UI/UX: flows, screens, onboarding, HIG / Material, accessibility, icon, design briefs for AI builders | Stage advisor |
+| 3 | `build-lead` | Diego | Vibe-coding lead: AI tool and stack choice, prompts to give the AI, checking results without code, backend costs | Stage advisor |
+| 4 | `release-compliance` | Kwame | Testing and beta, crash reports, app review rejections, privacy policies, Data safety, COPPA | Stage advisor |
+| 5 | `growth-advisor` | Leila | Launch plans, low-budget marketing, copywriting, store listing and ASO | Stage advisor |
+| 6 | `revenue-advisor` | Hyun-woo | Pricing, subscriptions, trials, paywalls, store commission; **ad revenue** (banner, interstitial, rewarded; AdMob, AppLovin MAX, Unity Ads, Meta Audience Network mediation; eCPM, fill rate; App Tracking Transparency's effect on ad income); analytics | Stage advisor |
+| 7 | `retention-support` | Rahim | Retention and churn, re-engagement and notifications, ratings and review replies, support, feedback loops | Stage advisor |
+| 8 | `business-ops` | Elif | LLC vs sole proprietor, EIN, D-U-N-S, freelancer contracts and code ownership, taxes, store payouts | Stage advisor |
+| — | `trend-scout` | Jonas | Live trends via Claude's web search tool (max 3 searches per question), with sources | On demand only (never routed) |
 
-Personas (in each agent file's `persona` field) describe expertise and working style only.
+All app agents share the skills `nlp-signals`, `advisor-answer` and `official-sources`; the orchestrator uses `nlp-signals`, `routing-map` and `advisor-answer`.
+
+## Dev agents (3, Claude Code only)
+
+| id | Display name | Job | Shared skills |
+|---|---|---|---|
+| `nltk-expert` | Mateus | Owns NLTK tokens, keywords and VADER sentiment, plus their on-screen explanation | nlp-signals, official-sources |
+| `spacy-expert` | Yuki | Owns spaCy entities, noun chunks and the EntityRuler patterns | nlp-signals, routing-map, official-sources |
+| `agent-builder` | Aroha | Meta agent: maintains agents, skills and knowledge; re-runs the routing tests | routing-map, official-sources |
+
+Personas (in each agent file's `persona` field) describe expertise and working style only. Names span cultures and genders (5 women, 5 men among the app agents).
+
+## Modes
+- **Auto:** the router picks up to 3 stage advisors (see the `routing-map` skill). Planning questions ("where do I start", "what's next") or no signal → Amara answers alone.
+- **Whole team:** the same routing; each advisor writes brief input (about 150 words, no hand-offs) and Amara merges it into one plan with a "Where you are / Next milestone / By when" block. The UI shows only Amara's plan (the one card tagged Team plan), with the advisors' input in a collapsed "See each advisor's input" section.
+- **One agent:** pick Amara ("what's next?"), any stage advisor, or Jonas (web search) directly.
 
 ## Shared skills (`.claude/skills/<name>/SKILL.md`)
 | Skill | Purpose |
 |---|---|
 | `nlp-signals` | How to read the NLTK/spaCy analysis fields; tone rule for negative sentiment |
-| `routing-map` | Entity ids and keywords mapped to advisors; 3-expert cap; how the test set is scored |
-| `advisor-answer` | Answer format: 150 words or less, next steps, cite official docs, stay in scope |
+| `routing-map` | Entity ids and keywords mapped to the 8 stage advisors; 3-expert cap; fallback; how the test set is scored |
+| `advisor-answer` | Answer format: 150 words or less, next steps phrased for a non-coder, cite official docs, stay in scope |
 | `official-sources` | Where the curated links live and the rules for citing them |
 
 ## Knowledge (`knowledge/<id>/`)
-Each agent has `sources.md` (official links and what each covers) and `notes.md` (10–15 facts fetched from those pages, with the URL on every bullet).
+Each agent has `sources.md` (official links and what each covers) and `notes.md` (7–17 facts fetched from those pages, with the URL on every bullet). New sources are also listed in [resources.md](resources.md), which feeds the app's Resources page.
 
 ## How the app loads an agent
-1. Parse the frontmatter of `.claude/agents/<id>.md` and use `display_name` and `persona` in the UI.
+1. Parse the frontmatter of `.claude/agents/<id>.md` and use `display_name` and `persona` in the UI. `advisor/agents.py` adds the stage number and role (`orchestrator`, `advisor`, `on-demand`).
 2. System prompt = file body + the bodies of the skills listed in `skills` (from `.claude/skills/<name>/SKILL.md`) + `knowledge/<id>/notes.md`.
-3. Call `claude-haiku-5-5` (see [04-claude-api.md](04-claude-api.md)).
+3. If the frontmatter has `web_search_max_uses`, attach the web search tool with that limit.
+4. Call `claude-haiku-5-5` (see [04-claude-api.md](04-claude-api.md)).
 
-Claude Code ignores frontmatter fields it doesn't use (`display_name`, `persona`), so both consumers can share one file.
+Claude Code ignores frontmatter fields it doesn't use (`display_name`, `persona`, `web_search_max_uses`), so both consumers can share one file.
 
-## Mapping from the original 10 roles ([05-expert-roles.md](05-expert-roles.md))
-| Old id | New id |
+## History of ids
+| Earlier id | Now |
 |---|---|
-| `product_strategist`, `ux_designer` | `product-designer` |
-| `ios_engineer`, `android_engineer`, `cross_platform_engineer`, `backend_engineer` | `mobile-engineer` |
-| `aso_marketing`, `monetization` | `growth-advisor` |
-| `qa_release`, `legal_privacy` | `release-compliance` |
-| `orchestrator` | `orchestrator` |
+| `product_strategist` (original 10 roles) | `idea-validation` (validation, MVP) + `product-designer` (UX) |
+| `ux_designer` | `product-designer` |
+| `ios_engineer`, `android_engineer`, `cross_platform_engineer`, `backend_engineer` → `mobile-engineer` | `build-lead` (reframed as vibe-coding lead) |
+| `aso_marketing` → `growth-advisor` | `growth-advisor` (launch, marketing, ASO only) |
+| `monetization` → part of `growth-advisor` | `revenue-advisor` (pricing, ads, analytics) |
+| `qa_release`, `legal_privacy` | `release-compliance` (business law moved to `business-ops`) |
+| `orchestrator` | `orchestrator` (now also Chief of Staff / PM) |
+| — | new: `retention-support`, `business-ops`, `trend-scout` |

@@ -1,4 +1,4 @@
-# Sources: nltk-expert (Mateus Oliveira)
+# Sources: nltk-expert (Mateus)
 
 | Source | What it covers |
 |---|---|

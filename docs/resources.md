@@ -69,6 +69,62 @@ Official documentation used in this project. The app's Resources page is built f
 - [Migrate XML Views to Jetpack Compose](https://developer.android.com/develop/ui/compose/migrate)
 - [Firebase pricing](https://firebase.google.com/pricing)
 
+## Idea & validation
+- [SBA: Market research and competitive analysis](https://www.sba.gov/business-guide/plan-your-business/market-research-competitive-analysis)
+- [SBA: Write your business plan](https://www.sba.gov/business-guide/plan-your-business/write-your-business-plan)
+- [App Store: Categories and discoverability](https://developer.apple.com/app-store/categories/)
+- [App Store search](https://developer.apple.com/app-store/search/)
+
+## Build with AI tools
+- [Expo: Build an app with an AI agent](https://docs.expo.dev/tutorial/build-with-ai/introduction/)
+- [Expo: Create a project](https://docs.expo.dev/get-started/introduction/)
+- [Replit: Build a mobile app](https://docs.replit.com/build/mobile-app.md)
+- [Lovable: Welcome](https://docs.lovable.dev/introduction/welcome)
+- [Lovable: Security overview](https://docs.lovable.dev/features/security)
+- [Claude Code: Best practices](https://code.claude.com/docs/en/best-practices)
+- [GitHub: About GitHub and Git](https://docs.github.com/en/get-started/start-your-journey/about-github-and-git)
+
+## Launch & marketing
+- [App Store: Getting featured](https://developer.apple.com/app-store/getting-featured/)
+- [App Store: Product page optimization](https://developer.apple.com/app-store/product-page-optimization/)
+- [Google Play: Best practices for your store listing](https://support.google.com/googleplay/android-developer/answer/13393723)
+
+## Revenue, ads & tracking
+- [App Store: Auto-renewable subscriptions](https://developer.apple.com/app-store/subscriptions/)
+- [RevenueCat: Welcome](https://www.revenuecat.com/docs/welcome/overview)
+- [AdMob: Ad units, ad formats, and ad types](https://support.google.com/admob/answer/6128738)
+- [AdMob: Overview of rewarded ad units](https://support.google.com/admob/answer/7372450)
+- [AdMob: Interstitial ad guidance](https://support.google.com/admob/answer/6066980)
+- [AdMob: Guide to Mediation (bidding & waterfall)](https://support.google.com/admob/answer/13420272)
+- [AdMob: Understand eCPM fluctuation](https://support.google.com/admob/answer/15337570)
+- [AdMob: Partner bidding glossary](https://support.google.com/admob/answer/13547458)
+- [AdMob: Privacy strategies for iOS](https://support.google.com/admob/answer/9997589)
+- [AppLovin MAX: Getting started](https://support.axon.ai/en/max/getting-started/)
+- [Unity Ads monetization docs](https://docs.unity.com/en-us/grow/ads)
+- [Meta Audience Network](https://developers.facebook.com/docs/audience-network/)
+- [Apple: User privacy and data use](https://developer.apple.com/app-store/user-privacy-and-data-use/)
+
+## After launch
+- [App Store: Ratings, reviews, and responses](https://developer.apple.com/app-store/ratings-and-reviews/)
+- [Android: Google Play In-App Review API](https://developer.android.com/guide/playcore/in-app-review)
+- [Play Console: View and analyze your app's ratings and reviews](https://support.google.com/googleplay/android-developer/answer/138230)
+- [App Store Connect: App Analytics](https://developer.apple.com/app-store-connect/analytics/)
+- [HIG: Managing notifications](https://developer.apple.com/design/human-interface-guidelines/managing-notifications)
+
+## Business, taxes & payouts
+- [SBA: Choose a business structure](https://www.sba.gov/business-guide/launch-your-business/choose-business-structure)
+- [IRS: Get an employer identification number](https://www.irs.gov/businesses/small-businesses-self-employed/get-an-employer-identification-number)
+- [IRS: Self-employed individuals tax center](https://www.irs.gov/businesses/small-businesses-self-employed/self-employed-individuals-tax-center)
+- [Apple Developer Program: Enrollment](https://developer.apple.com/programs/enroll/)
+- [App Store Connect: Overview of receiving payments](https://developer.apple.com/help/app-store-connect/getting-paid/overview-of-receiving-payments)
+- [Play Console: Required information to create a developer account](https://support.google.com/googleplay/android-developer/answer/13628312)
+- [U.S. Copyright Office: Circular 30, Works Made for Hire](https://www.copyright.gov/circs/circ30.pdf)
+
+## Trends
+- [Claude web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+- [Apple Developer News](https://developer.apple.com/news/)
+- [Android Developers Blog](https://android-developers.googleblog.com/)
+
 ## Case-study sources
 - [Widgetsmith Five Years Later: David Smith](https://www.david-smith.org/blog/2025/09/18/widgetsmith-at-five/)
 - [Sub Club: Lessons from 50M downloads](https://subclub.com/episode/lessons-learned-from-50-million-downloads-david-smith-widgetsmith)

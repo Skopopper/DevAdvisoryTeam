@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{advisor/**,.claude/agents/**,.claude/skills/**,knowledge/**,nltk_data/**,docs/resources.md}",
+      "excludeFiles": "{tests/**,scripts/**,.venv/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" }
+  ]
+}

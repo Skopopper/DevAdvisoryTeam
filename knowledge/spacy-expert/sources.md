@@ -1,4 +1,4 @@
-# Sources: spacy-expert (Yuki Tanaka)
+# Sources: spacy-expert (Yuki)
 
 | Source | What it covers |
 |---|---|

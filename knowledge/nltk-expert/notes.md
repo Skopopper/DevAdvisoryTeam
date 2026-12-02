@@ -1,4 +1,4 @@
-# Notes: nltk-expert (Mateus Oliveira)
+# Notes: nltk-expert (Mateus)
 
 Fetched 2026-12-02.
 

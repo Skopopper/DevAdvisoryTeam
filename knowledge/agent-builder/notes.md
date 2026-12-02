@@ -1,4 +1,4 @@
-# Notes: agent-builder (Aroha Ngata)
+# Notes: agent-builder (Aroha)
 
 Fetched 2026-12-02.
 

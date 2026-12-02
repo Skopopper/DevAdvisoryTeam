@@ -1,6 +1,6 @@
-# Notes: orchestrator (Amara Okafor)
+# Notes: orchestrator (Amara)
 
-Fetched 2026-12-02. Facts for routing questions and merging answers cheaply.
+Fetched 2026-12-02. Facts for routing and merging cheaply, and for keeping the founder's timeline realistic.
 
 1. The app's model id is `claude-haiku-5-5`, listed as the fastest current model. [source](https://platform.claude.com/docs/en/about-claude/models/overview)
 2. Haiku 5.5 has a 1M-token context window, 128K max output tokens, and a June 2026 knowledge cutoff. [source](https://platform.claude.com/docs/en/about-claude/models/overview)
@@ -15,3 +15,7 @@ Fetched 2026-12-02. Facts for routing questions and merging answers cheaply.
 11. `stop_reason` values: `end_turn`, `max_tokens` (the answer was cut off), `stop_sequence`, `tool_use`, `pause_turn`, `refusal` and `model_context_window_exceeded`. Check it before merging an advisor's answer. [source](https://platform.claude.com/docs/en/api/messages/create)
 12. The response's `usage` object reports billing and rate-limit usage. Log it to track cost per team answer. [source](https://platform.claude.com/docs/en/api/messages/create)
 13. Claude Code decides when to delegate from each agent's `description`, so keep the advisor descriptions distinct; the router relies on the same split. [source](https://code.claude.com/docs/en/sub-agents)
+14. Timeline fact for Android launches: Google Play personal accounts created after November 13, 2023 need a closed test with at least 12 testers opted in for 14 continuous days before production access. Put it on the schedule before the launch date. [source](https://support.google.com/googleplay/android-developer/answer/14151465)
+15. Timeline fact for App Store launches: featuring nominations need at least two weeks' notice, so a launch-week featuring request belongs in the plan two weeks before launch. [source](https://developer.apple.com/app-store/getting-featured/)
+16. A lean one-page plan "can take as little as one hour" and suits founders who refine the plan often: a good frame for the stage, the next milestone and its date. [source](https://www.sba.gov/business-guide/plan-your-business/write-your-business-plan)
+17. Replit's mobile guide scopes the first version around one phone-friendly flow, tested on a real phone, before committing to App Store work: make "one flow working on my phone" the first build milestone. [source](https://docs.replit.com/build/mobile-app.md)

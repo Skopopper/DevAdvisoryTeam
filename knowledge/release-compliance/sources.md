@@ -1,4 +1,4 @@
-# Sources: release-compliance (Kwame Mensah)
+# Sources: release-compliance (Kwame)
 
 | Source | What it covers |
 |---|---|

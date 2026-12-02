@@ -1,30 +1,54 @@
 ---
 name: routing-map
-description: Maps NLP signals (entity ids, keywords) to the four advisor ids, enforces the 3-expert cap, and defines how the routing test set is scored. Use when choosing experts for a question, changing EntityRuler patterns, or evaluating the router.
+description: Maps NLP signals (entity ids, keywords) to the eight stage-advisor ids, enforces the 3-expert cap, sends planning and unmatched questions to the Chief of Staff, keeps the trend scout on-demand, and defines how the routing test set is scored. Use when choosing experts for a question, changing EntityRuler patterns, or evaluating the router.
 ---
 
 # Routing map
 
-Advisor ids: `product-designer`, `mobile-engineer`, `growth-advisor`, `release-compliance`.
+**Source of truth:** [advisor/routing_rules.json](../../../advisor/routing_rules.json), applied by `advisor/router.py`. Entity patterns live in `advisor/patterns.jsonl`. This page summarizes them; if they disagree, the JSON wins. Update both together.
 
-| Signal | Routes to |
+Routable stage advisors (stage order): `idea-validation` (1), `product-designer` (2), `build-lead` (3), `release-compliance` (4), `growth-advisor` (5), `revenue-advisor` (6), `retention-support` (7), `business-ops` (8).
+Not routable: `trend-scout` (on-demand, web search; the user picks it), `orchestrator` (Chief of Staff; fallback and team-mode merger).
+
+| Signal | Routes to (weight) |
 |---|---|
-| Entity ids `ios`, `android`, `swift`, `kotlin`, `flutter`, `react_native`, `firebase` | mobile-engineer |
-| Entity id `app_store`, `google_play` + words like keywords, screenshots, rank, launch | growth-advisor |
-| Entity id `app_store`, `google_play` + words like review, rejected, guideline, TestFlight, beta | release-compliance |
-| Keywords: idea, validate, MVP, onboarding, UX, design, accessible, icon, color, roadmap, plan | product-designer |
-| Keywords: price, pricing, subscription, trial, paywall, ads, revenue, launch, ASO; spaCy MONEY | growth-advisor |
-| Keywords: crash, bug, test, release, privacy, policy, GDPR, COPPA, kids, data safety, terms | release-compliance |
-| Keywords: backend, auth, database, push, notification, bill, server, API | mobile-engineer |
+| Entity ids `ios`, `android` | build-lead (1) |
+| Entity ids `swift`, `kotlin`, `dart`, `flutter`, `react_native`, `jetpack_compose`, `widgetkit`, `firebase`, `supabase`, `ai_builder` | build-lead (2) |
+| Entity ids `app_store`, `google_play` | growth-advisor (1), release-compliance (1) |
+| Entity ids `testflight` | build-lead (1), release-compliance (2) |
+| Entity ids `ad_network`, `payments`, `analytics` | revenue-advisor (2) |
+| Entity ids `att` | release-compliance (1), revenue-advisor (2) |
+| Entity ids `social` | growth-advisor (2) |
+| Entity ids `figma` | product-designer (2) |
+| Entity ids `llc`, `ein`, `irs`, `duns`, `tax_form`, `vat`, `sole_prop` | business-ops (2) |
+| spaCy label MONEY | revenue-advisor (1) |
+| Keywords: idea, ideas, validate, validation, validated, worth, market, competitor, competitors, competition, research, demand, interview, interviews, survey, niche, target, customer, … | idea-validation (1 each) |
+| Keywords: design, designs, redesign, designer, ui, ux, screen, screens, flow, flows, onboarding, onboard, navigation, wireframe, wireframes, mockup, mockups, prototype, … | product-designer (1 each) |
+| Keywords: code, coding, coder, build, building, developer, stack, backend, auth, authentication, login, database, server, api, prompt, prompts, ai, library, … | build-lead (1 each) |
+| Keywords: crash, crashes, crashing, bug, bugs, test, testing, tester, testers, beta, release, reject, rejected, rejection, guideline, guidelines, privacy, policy, … | release-compliance (1 each) |
+| Keywords: launch, launching, marketing, market, aso, keyword, keywords, screenshot, screenshots, rank, ranking, listing, subtitle, description, audience, download, downloads, install, … | growth-advisor (1 each) |
+| Keywords: price, pricing, charge, subscription, subscriptions, trial, paywall, ad, ads, banner, interstitial, rewarded, mediation, ecpm, cpm, fill, revenue, monetize, … | revenue-advisor (1 each) |
+| Keywords: retention, retain, churn, return, returning, engagement, engage, uninstall, uninstalls, leave, leaving, active, rating, ratings, star, stars, reply, respond, … | retention-support (1 each) |
+| Keywords: llc, company, business, incorporate, tax, taxes, irs, accountant, lawyer, attorney, contract, contracts, freelancer, freelancers, contractor, contractors, nda, agreement, … | business-ops (1 each) |
+
+Keyword lists are abbreviated here; the JSON has the full lists. Keywords are matched against the message's lowercased content words and spaCy lemmas (so "rejected" also matches "reject").
+
+Notes on tricky signals:
+- `ios`/`android` weigh only 1 for build-lead, so "how much ad revenue on iOS" stays with revenue-advisor.
+- "ads" and ad formats (banner, interstitial, rewarded, eCPM, fill, mediation) belong to revenue-advisor, not growth-advisor; paid promotion words ("campaign", "influencer") belong to growth-advisor.
+- `att` (App Tracking Transparency, IDFA, SKAdNetwork) goes to revenue-advisor (2) with release-compliance (1) for the privacy side.
+- "review" is deliberately not a keyword: store review (release-compliance) and user reviews (retention-support) are told apart by "reject/guideline" vs "rating/star/reply".
 
 Rules:
-1. Score each advisor (entity hit = 2, keyword hit = 1). Take the top scorers, **at most 3** (`MAX_EXPERTS`).
-2. Single-expert mode: the user picked the expert; skip routing.
-3. Nothing scores: route to `product-designer`.
-4. The orchestrator is never routed to as an expert; it merges in team mode.
+1. Add up the weights per advisor. Keep advisors with score ≥ 2 (`min_score`), plus the top scorer, **at most 3** (`max_experts`, or `MAX_EXPERTS` if lower).
+2. Single-advisor mode: the user picked the advisor (any stage advisor, the trend scout, or the Chief of Staff); skip routing.
+3. **Planning/ops questions** (`planning.phrases`: "where do I start", "what first", "what's next", "next steps", "am I on track", "milestone", "deadline"…) go to `orchestrator` alone, unless one advisor scores ≥ 4 (`planning.override_score`), which means the question is clearly about that stage ("where do I start with TikTok marketing?", "rejected under 4.3, next steps?").
+4. Nothing scores: route to `orchestrator` (`fallback`), who answers alone with next steps, the current stage, next milestone and a suggested date.
+5. The trend scout is never routed; the orchestrator is routed only alone (planning questions and the fallback), and merges in team mode.
 
 ## Scoring the router
-Test set: [docs/routing-test-set.json](../../../docs/routing-test-set.json).
+Test set: [docs/routing-test-set.json](../../../docs/routing-test-set.json). Run `python scripts/run_routing_tests.py` (add `-v` for every case).
 - **Pass**: every `must` id is in the routed set (max 3).
 - **Precision**: share of routed ids that are in `must ∪ may`.
-Report both after any change to this map or to the EntityRuler patterns.
+- **Coverage**: every stage advisor is a `must` in at least two questions (checked by `tests/test_core.py`).
+Report pass rate and precision after any change to the rules, the patterns, or the test set. Current: 45/45 pass, 98% precision.

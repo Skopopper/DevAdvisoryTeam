@@ -42,7 +42,8 @@ doc = nlp("My Flutter app keeps getting rejected by the App Store review.")
 Notes:
 - Programming languages use the custom label `PROG_LANG`, because `en_core_web_sm` already has a built-in `LANGUAGE` label for human languages (English, Spanish).
 - `LOWER` token patterns match regardless of case. A plain string pattern (`"pattern": "Firebase"`) matches exact text only.
-- Keep the patterns in a JSON/JSONL file (`ruler.from_disk("patterns.jsonl")`) so the experts' term lists live outside the code.
-- Routing idea: map entity ids to experts (`swift → ios_engineer`, `flutter → cross_platform_engineer`, `app_store → aso_marketing + qa_release`). Add NLTK keyword matches, then pick the top 1–3 experts.
+- Keep the patterns in a JSONL file. The app's patterns are in `advisor/patterns.jsonl`.
+- Custom labels beyond the original five: `AI_TOOL` (Cursor, Lovable, Replit, Claude Code…), `AD_NETWORK` (AdMob, AppLovin MAX, Unity Ads, Meta Audience Network), `PAYMENTS` (Stripe, RevenueCat), `ANALYTICS` (Mixpanel, Firebase Analytics), `PRIVACY_FW` (ATT, IDFA, SKAdNetwork), `SOCIAL` (TikTok, Instagram, Product Hunt), `DESIGN_TOOL` (Figma) and `BIZ` (LLC, EIN, D-U-N-S, W-8BEN, VAT). Some are also ordinary words ("cursor", "lovable", "bolt"), so expect the odd false positive.
+- Routing: entity ids map to advisors (`swift → build-lead`, `ad_network → revenue-advisor`, `llc → business-ops`, `app_store → growth-advisor + release-compliance`). NLTK keyword matches are added on top, then the top 1–3 advisors are picked. See `advisor/routing_rules.json` and the `routing-map` skill.
 
 Sources: [spaCy 101](https://spacy.io/usage/spacy-101), [Linguistic features (NER, noun chunks)](https://spacy.io/usage/linguistic-features), [Rule-based matching / EntityRuler](https://spacy.io/usage/rule-based-matching#entityruler), [EntityRuler API](https://spacy.io/api/entityruler), [en_core_web_sm](https://spacy.io/models/en#en_core_web_sm).

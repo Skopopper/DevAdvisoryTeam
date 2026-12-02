@@ -1,4 +1,4 @@
-# Notes: spacy-expert (Yuki Tanaka)
+# Notes: spacy-expert (Yuki)
 
 Fetched 2026-12-02.
 

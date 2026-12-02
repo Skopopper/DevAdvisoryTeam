@@ -1,0 +1,440 @@
+{
+  "_doc": "Single source for routing. Summarized in .claude/skills/routing-map/SKILL.md. Entity ids come from advisor/patterns.jsonl; keywords are matched against lowercased content words and spaCy lemmas. Only the 8 stage advisors are routable; trend-scout is on-demand, and the orchestrator (Chief of Staff) answers alone when nothing scores.",
+  "max_experts": 3,
+  "min_score": 2,
+  "fallback": "orchestrator",
+  "planning": {
+    "_doc": "Planning/ops questions go to the Chief of Staff alone (fallback id) unless one advisor's score reaches override_score (a clear stage-specific topic, e.g. 'where do I start with TikTok marketing?'). Phrases match the lowercased message with curly apostrophes normalized.",
+    "override_score": 4,
+    "phrases": [
+      "where do i start",
+      "where should i start",
+      "where to start",
+      "where do i begin",
+      "where should i begin",
+      "how do i start",
+      "how do i get started",
+      "what first",
+      "what do i do first",
+      "what should i do first",
+      "what should i focus on first",
+      "what comes first",
+      "what's next",
+      "whats next",
+      "what is next",
+      "what do i do next",
+      "what should i do next",
+      "what comes next",
+      "what now",
+      "next step",
+      "next steps",
+      "next milestone",
+      "am i on track",
+      "on track",
+      "plan my week",
+      "this week's priorities",
+      "what should i prioritize",
+      "my priorities",
+      "deadline",
+      "deadlines",
+      "milestone",
+      "milestones"
+    ]
+  },
+  "entity_weights": {
+    "ios": {
+      "build-lead": 1
+    },
+    "android": {
+      "build-lead": 1
+    },
+    "swift": {
+      "build-lead": 2
+    },
+    "kotlin": {
+      "build-lead": 2
+    },
+    "dart": {
+      "build-lead": 2
+    },
+    "flutter": {
+      "build-lead": 2
+    },
+    "react_native": {
+      "build-lead": 2
+    },
+    "jetpack_compose": {
+      "build-lead": 2
+    },
+    "widgetkit": {
+      "build-lead": 2
+    },
+    "firebase": {
+      "build-lead": 2
+    },
+    "supabase": {
+      "build-lead": 2
+    },
+    "ai_builder": {
+      "build-lead": 2
+    },
+    "app_store": {
+      "growth-advisor": 1,
+      "release-compliance": 1
+    },
+    "google_play": {
+      "growth-advisor": 1,
+      "release-compliance": 1
+    },
+    "testflight": {
+      "release-compliance": 2,
+      "build-lead": 1
+    },
+    "ad_network": {
+      "revenue-advisor": 2
+    },
+    "payments": {
+      "revenue-advisor": 2
+    },
+    "analytics": {
+      "revenue-advisor": 2
+    },
+    "att": {
+      "revenue-advisor": 2,
+      "release-compliance": 1
+    },
+    "social": {
+      "growth-advisor": 2
+    },
+    "figma": {
+      "product-designer": 2
+    },
+    "llc": {
+      "business-ops": 2
+    },
+    "ein": {
+      "business-ops": 2
+    },
+    "irs": {
+      "business-ops": 2
+    },
+    "duns": {
+      "business-ops": 2
+    },
+    "tax_form": {
+      "business-ops": 2
+    },
+    "vat": {
+      "business-ops": 2
+    },
+    "sole_prop": {
+      "business-ops": 2
+    }
+  },
+  "label_weights": {
+    "MONEY": {
+      "revenue-advisor": 1
+    }
+  },
+  "keywords": {
+    "idea-validation": [
+      "idea",
+      "ideas",
+      "validate",
+      "validation",
+      "validated",
+      "worth",
+      "market",
+      "competitor",
+      "competitors",
+      "competition",
+      "research",
+      "demand",
+      "interview",
+      "interviews",
+      "survey",
+      "niche",
+      "target",
+      "customer",
+      "customers",
+      "problem",
+      "mvp",
+      "scope",
+      "landing",
+      "waitlist",
+      "concept",
+      "viable",
+      "feasible",
+      "exist",
+      "exists"
+    ],
+    "product-designer": [
+      "design",
+      "designs",
+      "redesign",
+      "designer",
+      "ui",
+      "ux",
+      "screen",
+      "screens",
+      "flow",
+      "flows",
+      "onboarding",
+      "onboard",
+      "navigation",
+      "wireframe",
+      "wireframes",
+      "mockup",
+      "mockups",
+      "prototype",
+      "sketch",
+      "accessible",
+      "accessibility",
+      "icon",
+      "color",
+      "colour",
+      "colors",
+      "contrast",
+      "blind",
+      "blindness",
+      "font",
+      "fonts",
+      "style",
+      "look",
+      "drop",
+      "button",
+      "buttons",
+      "confusing"
+    ],
+    "build-lead": [
+      "code",
+      "coding",
+      "coder",
+      "build",
+      "building",
+      "developer",
+      "stack",
+      "backend",
+      "auth",
+      "authentication",
+      "login",
+      "database",
+      "server",
+      "api",
+      "prompt",
+      "prompts",
+      "ai",
+      "library",
+      "sdk",
+      "native",
+      "rebuild",
+      "migrate",
+      "migration",
+      "layout",
+      "xml",
+      "widget",
+      "performance",
+      "device",
+      "samsung",
+      "pixel",
+      "hosting",
+      "deploy",
+      "github",
+      "bill",
+      "framework",
+      "push",
+      "programmer"
+    ],
+    "release-compliance": [
+      "crash",
+      "crashes",
+      "crashing",
+      "bug",
+      "bugs",
+      "test",
+      "testing",
+      "tester",
+      "testers",
+      "beta",
+      "release",
+      "reject",
+      "rejected",
+      "rejection",
+      "guideline",
+      "guidelines",
+      "privacy",
+      "policy",
+      "gdpr",
+      "coppa",
+      "kid",
+      "kids",
+      "child",
+      "children",
+      "safety",
+      "compliance",
+      "approve",
+      "approval",
+      "appeal",
+      "spam",
+      "form",
+      "label",
+      "labels",
+      "consent",
+      "qa"
+    ],
+    "growth-advisor": [
+      "launch",
+      "launching",
+      "marketing",
+      "market",
+      "aso",
+      "keyword",
+      "keywords",
+      "screenshot",
+      "screenshots",
+      "rank",
+      "ranking",
+      "listing",
+      "subtitle",
+      "description",
+      "audience",
+      "download",
+      "downloads",
+      "install",
+      "installs",
+      "promote",
+      "promotion",
+      "influencer",
+      "influencers",
+      "creator",
+      "creators",
+      "press",
+      "viral",
+      "social",
+      "copywriting",
+      "tagline",
+      "campaign",
+      "followers",
+      "visibility"
+    ],
+    "revenue-advisor": [
+      "price",
+      "pricing",
+      "charge",
+      "subscription",
+      "subscriptions",
+      "trial",
+      "paywall",
+      "ad",
+      "ads",
+      "banner",
+      "interstitial",
+      "rewarded",
+      "mediation",
+      "ecpm",
+      "cpm",
+      "fill",
+      "revenue",
+      "monetize",
+      "monetization",
+      "monetise",
+      "profitable",
+      "profit",
+      "money",
+      "earn",
+      "earning",
+      "earnings",
+      "income",
+      "yearly",
+      "purchase",
+      "purchases",
+      "freemium",
+      "premium",
+      "conversion",
+      "convert",
+      "converting",
+      "arpu",
+      "ltv",
+      "analytics",
+      "metric",
+      "metrics",
+      "commission",
+      "tracking",
+      "personalized",
+      "personalised"
+    ],
+    "retention-support": [
+      "retention",
+      "retain",
+      "churn",
+      "return",
+      "returning",
+      "engagement",
+      "engage",
+      "uninstall",
+      "uninstalls",
+      "leave",
+      "leaving",
+      "active",
+      "rating",
+      "ratings",
+      "star",
+      "stars",
+      "reply",
+      "respond",
+      "support",
+      "feedback",
+      "complaint",
+      "complaints",
+      "complain",
+      "reminder",
+      "reminders",
+      "update",
+      "updates",
+      "loyal",
+      "inactive",
+      "comeback",
+      "back",
+      "day"
+    ],
+    "business-ops": [
+      "llc",
+      "company",
+      "business",
+      "incorporate",
+      "tax",
+      "taxes",
+      "irs",
+      "accountant",
+      "lawyer",
+      "attorney",
+      "contract",
+      "contracts",
+      "freelancer",
+      "freelancers",
+      "contractor",
+      "contractors",
+      "nda",
+      "agreement",
+      "agreements",
+      "payout",
+      "payouts",
+      "bank",
+      "banking",
+      "invoice",
+      "legal",
+      "law",
+      "terms",
+      "trademark",
+      "copyright",
+      "ownership",
+      "cofounder",
+      "equity",
+      "insurance",
+      "liability",
+      "paid",
+      "registration",
+      "organization"
+    ]
+  }
+}
