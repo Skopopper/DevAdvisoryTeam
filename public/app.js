@@ -1,7 +1,8 @@
 // Chat page. All sending goes through submitMessage(text), so a future speech
 // input (rendered into #mic-slot) only needs to call it with the transcript.
 const HISTORY_SEND = 6;          // last N messages sent with each request
-const CHAT_KEY = "dat.chat";     // browser keeps the chat; the server is stateless
+const CHAT_KEY = "dat.chat";     // this tab's copy of the open chat
+const CONV_KEY = "dat.conv";     // id of the open chat in the database (when storage is on)
 
 const els = {
   strip: document.getElementById("team-strip"),
@@ -19,7 +20,9 @@ const els = {
 const state = {
   experts: {},      // id -> {display_name, persona, role, stage, web_search}
   mode: "auto",     // "auto" | "team" | "orchestrator" | advisor id
-  chat: [],         // [{role, content, speaker?, id?}]
+  chat: [],         // [{role, content, speaker?, id?, proposals?}]
+  conversationId: null,
+  storage: false,   // server has a database: chats are saved and listed in History
   busy: false,
 };
 
@@ -45,7 +48,7 @@ function avatar(id, size = "") {
 }
 
 // ---------- team strip (mode picker) ----------
-// Groups: answer modes | Chief of Staff | stages 1–8 | on-demand. One radiogroup with a roving
+// Groups: answer modes | Chief of Staff | stages 1–8 | trend scout. One radiogroup with a roving
 // tabindex: Tab enters/leaves the strip, arrow keys / Home / End move the selection.
 function stripOptions() {
   const ex = Object.entries(state.experts);
@@ -59,8 +62,8 @@ function stripOptions() {
     { group: "Chief of Staff", items: orch ? [card(["orchestrator", orch], "What's next & deadlines")] : [] },
     { group: "Stages", items: ex.filter(([, e]) => e.role === "advisor").sort((a, b) => a[1].stage - b[1].stage)
         .map((x) => card(x, STAGE_LABELS[x[1].stage] ?? "", x[1].stage)) },
-    { group: "On demand", items: ex.filter(([, e]) => e.role === "on-demand")
-        .map((x) => card(x, x[1].web_search ? "Trends · web search" : "On demand", x[1].web_search ? "🔎" : "")) },
+    { group: "Trends", items: ex.filter(([, e]) => e.role === "on-demand")
+        .map((x) => card(x, x[1].web_search ? "Memes & trends · web" : "On demand", x[1].web_search ? "🔎" : "")) },
   ].filter((g) => g.items.length);
 }
 
@@ -127,7 +130,7 @@ function updateModeLabel() {
   const m = state.mode;
   const name = (id) => state.experts[id]?.display_name ?? id;
   els.modeLabel.textContent =
-    m === "auto" ? "Answering: up to 3 stage advisors picked by the analysis"
+    m === "auto" ? "Answering: up to 3 advisors picked by the analysis (memes and trends go to Jonas)"
     : m === "team" ? `Answering: the routed advisors, then ${name("orchestrator")} merges a plan`
     : m === "orchestrator" ? `Answering: ${name(m)} (Chief of Staff): next steps, milestones, deadlines`
     : state.experts[m]?.web_search ? `Answering: ${name(m)} only, with live web search (up to 3 searches)`
@@ -135,12 +138,115 @@ function updateModeLabel() {
 }
 
 // ---------- chat rendering ----------
-function saveChat() { storageSet(sessionStorage, CHAT_KEY, JSON.stringify(state.chat)); }
+function saveChat() {
+  storageSet(sessionStorage, CHAT_KEY, JSON.stringify(state.chat));
+  storageSet(sessionStorage, CONV_KEY, state.conversationId);
+}
 
-function loadChat() {
-  try { state.chat = JSON.parse(storageGet(sessionStorage, CHAT_KEY) || "[]"); } catch { state.chat = []; }
+function clearMessages() {
+  els.messages.querySelectorAll(".msg").forEach((m) => m.remove());
+  els.empty.hidden = false;
+  els.analysis.innerHTML = '<p class="muted">Send a message to see its tokens, sentiment, keywords, entities and routing.</p>';
+}
+
+function renderChat() {
+  clearMessages();
   state.chat.forEach((m) => appendMessage(m, { reason: m.reason }));
 }
+
+// Open chat: from the database when saved there (fresh on every device), else this tab's copy.
+async function loadChat() {
+  state.conversationId = storageGet(sessionStorage, CONV_KEY);
+  if (state.storage && state.conversationId) {
+    try { await openConversation(state.conversationId, { closeDrawer: false }); return; } catch { /* fall back */ }
+  }
+  try { state.chat = JSON.parse(storageGet(sessionStorage, CHAT_KEY) || "[]"); } catch { state.chat = []; }
+  renderChat();
+}
+
+// Saved message (database row) -> chat message as the UI keeps it.
+function fromSaved(m) {
+  if (m.role === "user") return { role: "user", content: m.content };
+  const meta = m.meta || {};
+  return { role: "assistant", id: m.agent_id, speaker: m.speaker, content: m.content, reason: meta.reason,
+    merged: !!meta.merged, inputs: meta.inputs, proposals: m.proposals || [] };
+}
+
+async function openConversation(id, { closeDrawer = true } = {}) {
+  const conv = await api(`/api/conversations/${encodeURIComponent(id)}`);
+  state.conversationId = conv.id;
+  state.chat = conv.messages.map(fromSaved);
+  const last = conv.last_mode;
+  if (last && (last === "auto" || last === "team" || state.experts[last])) setMode(last, { focus: "none" });
+  saveChat();
+  renderChat();
+  markActiveHistory();
+  if (closeDrawer) toggleHistory(false);
+}
+
+// ---------- history drawer ----------
+const hist = {
+  panel: document.getElementById("history"),
+  list: document.getElementById("history-list"),
+  toggle: document.getElementById("history-toggle"),
+  backdrop: document.getElementById("history-backdrop"),
+};
+
+function toggleHistory(open) {
+  hist.panel.hidden = !open;
+  hist.backdrop.hidden = !open;
+  hist.toggle.setAttribute("aria-expanded", String(open));
+  if (open) { refreshHistory(); document.getElementById("history-close").focus(); }
+}
+
+function markActiveHistory() {
+  hist.list.querySelectorAll("li").forEach((li) =>
+    li.classList.toggle("active", li.dataset.id === state.conversationId));
+}
+
+function modeName(mode) {
+  return mode === "auto" ? "Auto" : mode === "team" ? "Whole team" : state.experts[mode]?.display_name || mode;
+}
+
+async function refreshHistory() {
+  if (!state.storage) return;
+  try {
+    const { conversations } = await api("/api/conversations");
+    hist.list.innerHTML = conversations.length ? conversations.map((c) => `
+      <li data-id="${escapeHtml(c.id)}">
+        <button type="button" class="history-open" data-act="open">
+          <span class="history-title">${escapeHtml(c.title)}</span>
+          <span class="muted small">${escapeHtml(fmtDate(c.updated_at))} · ${escapeHtml(modeName(c.last_mode))} · ${c.message_count} messages</span>
+        </button>
+        <button type="button" class="btn btn-ghost history-del" data-act="delete" aria-label="Delete chat: ${escapeHtml(c.title)}">Delete</button>
+      </li>`).join("") : '<li class="muted small">No saved chats yet.</li>';
+    markActiveHistory();
+  } catch (err) {
+    hist.list.innerHTML = `<li class="error">${escapeHtml(err.message)}</li>`;
+  }
+}
+
+hist.list.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  const li = e.target.closest("li[data-id]");
+  if (!btn || !li) return;
+  const id = li.dataset.id;
+  if (btn.dataset.act === "open") {
+    try { await openConversation(id); } catch (err) { alert(err.message); }
+  } else if (btn.dataset.act === "delete") {
+    const title = li.querySelector(".history-title").textContent;
+    if (!confirm(`Delete "${title}"? This can't be undone.`)) return;
+    try {
+      await api(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (id === state.conversationId) newChat();
+      refreshHistory();
+    } catch (err) { alert(err.message); }
+  }
+});
+hist.toggle.addEventListener("click", () => toggleHistory(hist.panel.hidden));
+document.getElementById("history-close").addEventListener("click", () => { toggleHistory(false); hist.toggle.focus(); });
+hist.backdrop.addEventListener("click", () => toggleHistory(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !hist.panel.hidden) toggleHistory(false); });
 
 function cardHead(m, reason) {
   const ex = state.experts[m.id] || { display_name: m.speaker || "Advisor" };
@@ -170,6 +276,7 @@ function appendMessage(m, extra = {}) {
       <div class="card">
         ${cardHead(m, extra.reason)}
         ${cardBody(m)}
+        ${proposalsHtml(m.proposals)}
         ${inputs.length ? `
         <details class="inputs">
           <summary>See each advisor's input (${inputs.length})</summary>
@@ -182,6 +289,11 @@ function appendMessage(m, extra = {}) {
       </div>`;
   }
   els.messages.appendChild(div);
+  bindProposals(div, (p) => {
+    // Keep this tab's copy in sync so a reload shows the resolved state.
+    state.chat.forEach((msg) => (msg.proposals || []).forEach((q) => { if (q.id === p.id) Object.assign(q, p); }));
+    saveChat();
+  });
   div.scrollIntoView({ behavior: "smooth", block: "end" });
   return div;
 }
@@ -276,15 +388,14 @@ async function submitMessage(text) {
     typing = showTyping(routing.map((r) => r.id));
 
     // 2) Answers from Claude.
-    const res = await api("/api/chat", { method: "POST", body: { message: text, mode: state.mode, history } });
+    const res = await api("/api/chat", { method: "POST",
+      body: { message: text, mode: state.mode, history, conversation_id: state.conversationId } });
+    if (res.conversation_id) state.conversationId = res.conversation_id;
     typing.remove();
     const reasons = Object.fromEntries(res.routing.map((r) => [r.id, r.reason]));
-    const toMsg = (a) => {
-      // Web-search answers must show their sources; keep them in the saved text so they persist.
-      const sources = (a.sources || []).map((s) => `- [${s.title.replace(/[\[\]]/g, "")}](${s.url})`).join("\n");
-      const content = (a.text || "") + (sources ? `\n\n**Sources**\n${sources}` : "");
-      return { role: "assistant", id: a.id, speaker: a.display_name, content, error: a.error, reason: reasons[a.id] };
-    };
+    // a.content = answer text plus its web sources (the server adds them, so they are saved too).
+    const toMsg = (a) => ({ role: "assistant", id: a.id, speaker: a.display_name, content: a.content ?? a.text ?? "",
+      error: a.error, reason: reasons[a.id], proposals: a.proposals || [] });
     const inputs = res.answers.map(toMsg);
     if (res.merged) {
       // Whole team: one card with Amara's plan; advisors' inputs collapsed inside it.
@@ -298,6 +409,10 @@ async function submitMessage(text) {
       });
     }
     saveChat();
+    if (state.storage && !hist.panel.hidden) refreshHistory();
+    if (state.storage && res.saved === false) {
+      appendMessage({ role: "assistant", id: "system", speaker: "System", error: "This chat couldn't be saved to the database." });
+    }
   } catch (err) {
     typing?.remove();
     appendMessage({ role: "assistant", id: "system", speaker: "System", error: err.message });
@@ -321,13 +436,14 @@ els.input.addEventListener("keydown", (e) => {
 });
 document.querySelectorAll(".js-example").forEach((b) =>
   b.addEventListener("click", () => submitMessage(b.textContent)));
-document.getElementById("new-chat").addEventListener("click", () => {
+function newChat() {
   state.chat = [];
+  state.conversationId = null;
   saveChat();
-  els.messages.querySelectorAll(".msg").forEach((m) => m.remove());
-  els.empty.hidden = false;
-  els.analysis.innerHTML = '<p class="muted">Send a message to see its tokens, sentiment, keywords, entities and routing.</p>';
-});
+  clearMessages();
+  markActiveHistory();
+}
+document.getElementById("new-chat").addEventListener("click", newChat);
 // Analysis panel: open on desktop, collapsed on phones (it sits below the chat there).
 const narrow = window.matchMedia("(max-width: 900px)");
 els.details.open = !narrow.matches;
@@ -335,10 +451,12 @@ narrow.addEventListener("change", (e) => { els.details.open = !e.matches; });
 
 setupGate(async () => {
   try {
-    const { experts } = await api("/api/experts");
+    const { experts, storage } = await api("/api/experts");
     state.experts = Object.fromEntries(experts.map((e) => [e.id, e]));
+    state.storage = !!storage;
+    hist.toggle.hidden = !state.storage;
     renderStrip();
-    if (!els.messages.querySelector(".msg")) loadChat();
+    if (!els.messages.querySelector(".msg")) await loadChat();
   } catch (err) {
     els.modeLabel.textContent = err.message;
   }

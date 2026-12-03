@@ -3,8 +3,9 @@
 Rules live in advisor/routing_rules.json (single source; summarized in the routing-map skill):
 entity hit = its weight, label hit (e.g. MONEY) = its weight, each distinct keyword = 1.
 Keep advisors scoring >= min_score (plus the top scorer), at most max_experts.
-Only the 8 stage advisors are routable; the trend scout is on-demand and the orchestrator
-(Chief of Staff) is the fallback when nothing scores. Planning/ops questions ("where do I start",
+The 8 stage advisors score by entities and keywords. The trend scout (Jonas) scores by its own
+rule (trend_scout: "meme", "trending"; one hit = its weight). The orchestrator (Chief of Staff)
+is the fallback when nothing scores. Planning/ops questions ("where do I start",
 "what's next", "next steps") also go to the Chief of Staff alone unless one advisor clearly owns
 the topic (score >= planning.override_score).
 """
@@ -13,7 +14,9 @@ import json
 from pathlib import Path
 
 RULES = json.loads((Path(__file__).resolve().parent / "routing_rules.json").read_text())
-ADVISORS = list(RULES["keywords"].keys())
+TREND = RULES["trend_scout"]
+STAGE_ADVISORS = list(RULES["keywords"].keys())
+ADVISORS = STAGE_ADVISORS + [TREND["id"]]  # routable ids; ties keep this order
 
 
 PLANNING = RULES["planning"]
@@ -52,6 +55,10 @@ def route(analysis: dict, max_experts: int | None = None) -> list[dict]:
         scores[adv] += len(hits)
         if hits:
             reasons[adv].append("keywords: " + ", ".join(hits))
+    trend_hits = sorted(words.intersection(TREND["keywords"]))
+    if trend_hits:
+        scores[TREND["id"]] += TREND["weight"]
+        reasons[TREND["id"]].append("trend keywords: " + ", ".join(trend_hits))
 
     ranked = sorted(ADVISORS, key=lambda a: scores[a], reverse=True)
     phrase = planning_phrase(analysis)

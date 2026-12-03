@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source for routing. Summarized in .claude/skills/routing-map/SKILL.md. Entity ids come from advisor/patterns.jsonl; keywords are matched against lowercased content words and spaCy lemmas. Only the 8 stage advisors are routable; trend-scout is on-demand, and the orchestrator (Chief of Staff) answers alone when nothing scores.",
+  "_doc": "Single source for routing. Summarized in .claude/skills/routing-map/SKILL.md. Entity ids come from advisor/patterns.jsonl; keywords are matched against lowercased content words and spaCy lemmas. The 8 stage advisors are routed by keywords and entities; the trend scout is routed by its own keyword rule (trend_scout); the orchestrator (Chief of Staff) answers alone when nothing scores.",
   "max_experts": 3,
   "min_score": 2,
   "fallback": "orchestrator",
@@ -135,6 +135,16 @@
     "MONEY": {
       "revenue-advisor": 1
     }
+  },
+  "trend_scout": {
+    "_doc": "Memes / trending questions go to Jonas. Any hit adds `weight` once (not per word), so one clear word is enough to be picked. 'viral' is deliberately not here: it stays with growth-advisor.",
+    "id": "trend-scout",
+    "weight": 3,
+    "keywords": [
+      "meme",
+      "memes",
+      "trending"
+    ]
   },
   "keywords": {
     "idea-validation": [

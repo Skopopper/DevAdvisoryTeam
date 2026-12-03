@@ -1,11 +1,11 @@
 # 8. Routing test set
 
-45 example questions, each with the stage advisors that should answer it. The machine-readable copy is [`routing-test-set.json`](routing-test-set.json). Advisor ids are listed in [expert-roster.md](expert-roster.md).
+50 example questions, each with the stage advisors that should answer it. The machine-readable copy is [`routing-test-set.json`](routing-test-set.json). Advisor ids are listed in [expert-roster.md](expert-roster.md).
 
 - **must**: the router has to include these advisors.
 - **may**: acceptable extras (they don't count against the router).
 - **Pass rule:** every `must` id is among the router's top 3. Report the pass rate, plus precision: the share of routed advisors that are in `must ∪ may`.
-- The eight stage advisors are routable, and so is the Chief of Staff (`orchestrator`), alone, for planning questions and when nothing scores. The trend scout (`trend-scout`) is on-demand and covered by unit tests in `tests/test_core.py` instead.
+- The eight stage advisors are routable, and so is the Chief of Staff (`orchestrator`), alone, for planning questions and when nothing scores. Since v2 the trend scout (`trend-scout`, Jonas) is routed when a question says "meme" or "trending" (not "viral", which stays with growth-advisor).
 
 | # | Question | must | may |
 |---|---|---|---|
@@ -54,7 +54,12 @@
 | 43 | I'm overwhelmed. What do I do first? | orchestrator |  |
 | 44 | Where do I start with TikTok and Instagram marketing for my launch? | growth-advisor |  |
 | 45 | My app got rejected under guideline 4.3 spam. What are my next steps? | release-compliance |  |
+| 46 | What memes are everyone sharing this week? | trend-scout |  |
+| 47 | What's trending on TikTok right now? | trend-scout | growth-advisor |
+| 48 | Is there a meme I could use to promote my app launch? | trend-scout, growth-advisor |  |
+| 49 | Which apps are trending in the App Store this month? | trend-scout | growth-advisor, release-compliance |
+| 50 | My launch video went viral on TikTok. How do I keep the momentum? | growth-advisor | retention-support |
 
-Coverage: every stage advisor is a `must` at least twice (idea-validation 4, product-designer 3, build-lead 9, release-compliance 6, growth-advisor 4, revenue-advisor 6, retention-support 3, business-ops 3). Questions #1–20 are the original set, re-labelled for the eight stages (pricing and ads moved from growth-advisor to revenue-advisor; idea questions moved from product-designer to idea-validation). #21–37 add non-coder phrasing ("I don't code", "without being a programmer"), AI build tools (Cursor, Lovable, Replit), ad revenue (#29 AdMob/AppLovin MAX/Unity Ads mediation, eCPM and fill rate; #30 App Tracking Transparency and banner vs interstitial), retention and reviews, and the business side (LLC, payouts, taxes, freelancer contracts, D-U-N-S). #38–43 are planning questions that must go to Amara alone ("where do I start", "what's next", "what first", "next steps", "am I on track"); #44–45 use the same phrases but are clearly about one stage, so they stay with that advisor. #6 still needs two advisors and is negative in sentiment, which tests the VADER signal.
+Coverage: every stage advisor is a `must` at least twice (idea-validation 4, product-designer 3, build-lead 9, release-compliance 6, growth-advisor 4, revenue-advisor 6, retention-support 3, business-ops 3). Questions #1–20 are the original set, re-labelled for the eight stages (pricing and ads moved from growth-advisor to revenue-advisor; idea questions moved from product-designer to idea-validation). #21–37 add non-coder phrasing ("I don't code", "without being a programmer"), AI build tools (Cursor, Lovable, Replit), ad revenue (#29 AdMob/AppLovin MAX/Unity Ads mediation, eCPM and fill rate; #30 App Tracking Transparency and banner vs interstitial), retention and reviews, and the business side (LLC, payouts, taxes, freelancer contracts, D-U-N-S). #38–43 are planning questions that must go to Amara alone ("where do I start", "what's next", "what first", "next steps", "am I on track"); #44–45 use the same phrases but are clearly about one stage, so they stay with that advisor. #6 still needs two advisors and is negative in sentiment, which tests the VADER signal. #46–50 (v2) cover Jonas: "meme" and "trending" route to him, alongside Leila when the question is also about marketing; #50 checks that "viral" stays with Leila.
 
-Current result: 45/45 pass, 98% precision (`python scripts/run_routing_tests.py`).
+Current result: **50/50 pass** (original #1–45: 45/45; trend-scout additions #46–50: 5/5), **98% precision** (55 of 56 routed advisors expected). Run `python scripts/run_routing_tests.py`.

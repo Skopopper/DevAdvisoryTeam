@@ -43,5 +43,10 @@
   {"id": 42, "question": "Am I on track to launch by March? What milestone should I hit first?", "must": ["orchestrator"], "may": []},
   {"id": 43, "question": "I'm overwhelmed. What do I do first?", "must": ["orchestrator"], "may": []},
   {"id": 44, "question": "Where do I start with TikTok and Instagram marketing for my launch?", "must": ["growth-advisor"], "may": []},
-  {"id": 45, "question": "My app got rejected under guideline 4.3 spam. What are my next steps?", "must": ["release-compliance"], "may": []}
+  {"id": 45, "question": "My app got rejected under guideline 4.3 spam. What are my next steps?", "must": ["release-compliance"], "may": []},
+  {"id": 46, "question": "What memes are everyone sharing this week?", "must": ["trend-scout"], "may": []},
+  {"id": 47, "question": "What's trending on TikTok right now?", "must": ["trend-scout"], "may": ["growth-advisor"]},
+  {"id": 48, "question": "Is there a meme I could use to promote my app launch?", "must": ["trend-scout", "growth-advisor"], "may": []},
+  {"id": 49, "question": "Which apps are trending in the App Store this month?", "must": ["trend-scout"], "may": ["growth-advisor", "release-compliance"]},
+  {"id": 50, "question": "My launch video went viral on TikTok. How do I keep the momentum?", "must": ["growth-advisor"], "may": ["retention-support"]}
 ]

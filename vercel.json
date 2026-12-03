@@ -3,10 +3,14 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.py": {
+      "maxDuration": 300,
       "includeFiles": "{advisor/**,.claude/agents/**,.claude/skills/**,knowledge/**,nltk_data/**,docs/resources.md}",
-      "excludeFiles": "{tests/**,scripts/**,.venv/**}"
+      "excludeFiles": "{tests/**,scripts/**,.venv/**,.data/**}"
     }
   },
+  "crons": [
+    { "path": "/api/cron/jonas", "schedule": "0 10 * * 0,3" }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" }
   ]

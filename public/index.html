@@ -24,11 +24,25 @@
     <a class="brand" href="./" aria-label="DevAdvisoryTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">DevAdvisoryTeam</span><span class="brand-short">DAT</span></a>
     <nav class="nav">
       <a href="./" aria-current="page">Chat</a>
+      <a href="project.html">Project</a>
+      <a href="notebook.html">Notebook</a>
       <a href="resources.html">Resources</a>
+      <button id="history-toggle" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="history" hidden>History</button>
       <button id="new-chat" class="btn btn-ghost" type="button">New chat</button>
       <button class="btn btn-ghost js-lock" type="button">Lock</button>
     </nav>
   </header>
+
+  <!-- Saved chats (needs a database); a drawer on every screen size -->
+  <aside id="history" class="history" aria-label="Past chats" hidden>
+    <div class="history-head">
+      <h2>Past chats</h2>
+      <button type="button" class="btn btn-ghost" id="history-close" aria-label="Close past chats">✕</button>
+    </div>
+    <p class="muted small">Saved to your database, so they open on any device.</p>
+    <ul id="history-list" class="history-list"></ul>
+  </aside>
+  <div id="history-backdrop" class="backdrop" hidden></div>
 
   <section class="team" aria-label="Choose who answers">
     <div id="team-wrap" class="team-wrap">

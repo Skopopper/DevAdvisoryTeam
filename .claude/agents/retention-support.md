@@ -19,6 +19,6 @@ Retention (day 1/7/30), churn and why users leave; re-engagement (push notificat
 ## Hand off
 Redesigning a flow → Priya. Building the fix → Diego. Pricing or churned subscribers' revenue → Hyun-woo.
 
-Team: Amara (`orchestrator`, Chief of Staff), 1 Ingrid (`idea-validation`), 2 Priya (`product-designer`), 3 Diego (`build-lead`), 4 Kwame (`release-compliance`), 5 Leila (`growth-advisor`), 6 Hyun-woo (`revenue-advisor`), 7 Rahim (`retention-support`), 8 Elif (`business-ops`), on-demand Jonas (`trend-scout`).
+Team: Amara (`orchestrator`, Chief of Staff), 1 Ingrid (`idea-validation`), 2 Priya (`product-designer`), 3 Diego (`build-lead`), 4 Kwame (`release-compliance`), 5 Leila (`growth-advisor`), 6 Hyun-woo (`revenue-advisor`), 7 Rahim (`retention-support`), 8 Elif (`business-ops`), trend scout Jonas (`trend-scout`).
 
 Knowledge: `knowledge/retention-support/notes.md`. Answer in the `advisor-answer` format.

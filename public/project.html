@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Project · DevAdvisoryTeam</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true">◆</span> DevAdvisoryTeam</div>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary">Enter</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="DevAdvisoryTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">DevAdvisoryTeam</span><span class="brand-short">DAT</span></a>
+    <nav class="nav">
+      <a href="./">Chat</a>
+      <a href="project.html" aria-current="page">Project</a>
+      <a href="notebook.html">Notebook</a>
+      <a href="resources.html">Resources</a>
+      <button class="btn btn-ghost js-lock" type="button">Lock</button>
+    </nav>
+  </header>
+
+  <main class="page page-narrow">
+    <h1>Project</h1>
+    <p class="muted">Amara reads this file on every request she answers. She can only <em>suggest</em> changes; nothing is saved unless you approve it here or in the chat.</p>
+    <p id="project-msg" class="error" role="alert"></p>
+
+    <section id="pending" class="panel-card" hidden>
+      <h2>Waiting for your approval</h2>
+      <div id="pending-list" class="proposals"></div>
+    </section>
+
+    <form id="project-form" class="panel-card project-form" hidden>
+      <label for="app_idea">App idea</label>
+      <textarea id="app_idea" name="app_idea" rows="3" maxlength="1000" placeholder="One or two sentences: what it does and for whom"></textarea>
+
+      <label for="stage">Current stage</label>
+      <select id="stage" name="stage"></select>
+
+      <label for="next_milestone">Next milestone</label>
+      <input id="next_milestone" name="next_milestone" maxlength="300" placeholder="One concrete deliverable">
+
+      <label for="deadlines">Deadlines <span class="muted small">one per line: what + date</span></label>
+      <textarea id="deadlines" name="deadlines" rows="4" placeholder="TestFlight beta by 2027-01-15"></textarea>
+
+      <label for="key_decisions">Key decisions <span class="muted small">one per line</span></label>
+      <textarea id="key_decisions" name="key_decisions" rows="5" placeholder="Build with Lovable, not native Swift"></textarea>
+
+      <div class="form-foot">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <span id="updated" class="muted small" role="status"></span>
+      </div>
+    </form>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="project.js"></script>
+</body>
+</html>

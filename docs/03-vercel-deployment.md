@@ -44,29 +44,43 @@ Browser (static HTML/JS in /public)
    │  POST /api/chat  {message, expert|"team", password}
    ▼
 FastAPI app on Vercel (one Python function)
-   ├─ password check (env APP_PASSWORD, or the optional GUEST_KEY)
+   ├─ password check (env APP_PASSWORD; owner only)
    ├─ NLP: NLTK (tokens, stopwords, VADER, keywords) + spaCy (ents, noun chunks, EntityRuler)
    ├─ router: entities + keywords → 1–3 experts
-   └─ Claude API (claude-haiku-5-5), key in env ANTHROPIC_API_KEY
+   ├─ Claude API (claude-haiku-5-5), key in env ANTHROPIC_API_KEY
+   └─ storage: Neon Postgres (DATABASE_URL) for project memory, chat history, Jonas's Notebook
    ▼
 JSON {nlp: {...}, routing: [...], answers: [...]}
 ```
 
-## Secret-link guest access (`GUEST_KEY`)
-To let someone (for example a grader) open the app without typing the password, add an optional environment variable in Vercel → Project → Settings → Environment Variables:
+## Owner-only access
+Only `APP_PASSWORD` logs in. The secret-link guest key from v1 (`GUEST_KEY`, `?key=` links) was removed in v2: the variable is ignored, and old links just show the password screen. You can delete `GUEST_KEY` from Vercel.
 
-| Variable | Purpose |
-|---|---|
-| `GUEST_KEY` | A second secret that works like the password. Optional: if unset or empty, only `APP_PASSWORD` works. |
+## Database: Neon Postgres (v2)
+Project memory, chat history and Jonas's Notebook need a database. `advisor/storage.py` uses Postgres when `DATABASE_URL` (or `POSTGRES_URL`) is set and creates its tables on first use. Locally, with neither set, it uses a SQLite file in `.data/` (gitignored). On Vercel the filesystem is read-only, so without a database URL the app still chats but the Project, Notebook and History features answer "No database is connected".
 
-Then share a link in the form `https://<your-app>.vercel.app/?key=<GUEST_KEY value>`. It works on every page (Chat and Resources). The page checks the key with `/api/login`, keeps it for that browser tab only (like a typed password), and removes `?key=` from the address bar. A wrong key just shows the normal password screen.
+1. Vercel → Project → **Storage** (or Marketplace) → **Neon** → create a database and connect it to this project. This adds `DATABASE_URL` (and `POSTGRES_URL`) to the project's environment variables.
+2. Pick the environments: **Production** at least. If you also tick **Preview**, previews write to the same data unless you give Preview its own Neon branch.
+3. Redeploy so the function sees the new variables. Tables are created automatically.
 
-- Choose a long random value, and keep it out of the repo, chat logs and screenshots; anyone with the link can use the app and spend your Claude credits.
-- To revoke access, change or delete `GUEST_KEY` in Vercel and redeploy.
+The Python driver is `psycopg[binary]` (in `requirements.txt`). The app opens one short connection per operation, which works with Neon's pooled connection string.
+
+## Scheduled Jonas (Vercel cron, v2)
+`vercel.json` adds:
+```json
+"crons": [{ "path": "/api/cron/jonas", "schedule": "0 10 * * 0,3" }]
+```
+- **Schedule:** Sundays and Wednesdays at **10:00 UTC**. Cron times are always UTC: that is 5 am EST in winter, 6 am EDT in summer.
+- **Hobby precision:** a Hobby cron fires **anytime within the hour** (10:00–10:59), and Hobby allows at most one run per day per job (this schedule complies).
+- **Production only:** Vercel invokes crons on the production deployment only, never on previews. Pushing the `v2-memory-jonas` branch creates a preview, so the cron starts only after this work reaches `main`.
+- **Auth:** set `CRON_SECRET` (a random string, 16+ characters) in the project's environment variables. Vercel sends it as `Authorization: Bearer <CRON_SECRET>`; the endpoint refuses any other request with 401, and refuses everything if `CRON_SECRET` is unset. A deployment captures `CRON_SECRET` when it builds, so **redeploy after setting or changing it**.
+- **Duration:** `functions."api/index.py".maxDuration` is 300 s (the Hobby maximum), enough for a Jonas run with up to 3 web searches. The app is one function, so this limit applies to every route.
+- **Duplicates:** if a scheduled entry was saved in the last 6 hours, a repeated delivery is skipped.
+- Vercel now calls Cron Jobs a legacy feature to be migrated to Schedules; existing `crons` entries keep working.
 
 **If it ever doesn't fit** (for example, a later switch to `en_core_web_md`/`lg` or extra libraries), in order of preference:
 1. Enable **Large Functions** (beta, up to 5 GB). New projects are eligible by default; existing ones set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1`.
 2. Replace the statistical model with `spacy.blank("en")` + EntityRuler (only a few MB). You lose built-in NER and noun chunks.
 3. Split it up: keep the frontend and Claude call on Vercel, and run the NLP service separately (a container on Render, Fly.io, or a Hugging Face Space).
 
-Sources: [Python runtime](https://vercel.com/docs/functions/runtimes/python), [Functions limits](https://vercel.com/docs/functions/limitations), [FastAPI on Vercel](https://vercel.com/docs/frameworks/backend/fastapi), [vercel.json functions config](https://vercel.com/docs/project-configuration/vercel-json#functions), [Fluid compute](https://vercel.com/docs/fluid-compute), [spaCy model install via URL](https://spacy.io/usage/models#download-pip).
+Sources: [Cron jobs: manage](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs), [Cron jobs: usage and pricing](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing), [Python runtime](https://vercel.com/docs/functions/runtimes/python), [Functions limits](https://vercel.com/docs/functions/limitations), [FastAPI on Vercel](https://vercel.com/docs/frameworks/backend/fastapi), [vercel.json functions config](https://vercel.com/docs/project-configuration/vercel-json#functions), [Fluid compute](https://vercel.com/docs/fluid-compute), [spaCy model install via URL](https://spacy.io/usage/models#download-pip).

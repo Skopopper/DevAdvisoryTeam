@@ -1,7 +1,6 @@
-// Shared helpers: password gate + API calls. The password lives in sessionStorage
-// for this tab only and is sent as a header; the server checks it on every request.
-// A secret link (?key=...) logs in without typing; the key is verified like a typed
-// password and then removed from the address bar.
+// Shared helpers: password gate, API calls, dates, and the proposal card.
+// The password lives in sessionStorage for this tab only and is sent as a header;
+// the server checks it on every request. Owner-only: only APP_PASSWORD logs in.
 const PW_KEY = "dat.pw";
 
 function storageGet(store, key) {
@@ -38,14 +37,12 @@ function lock() {
   document.getElementById("password").focus();
 }
 
-// Reads ?key=... and removes it from the address bar right away (kept: other params, hash).
-function takeKeyFromUrl() {
+// Old guest links (?key=...) no longer log in; drop the param so it doesn't linger in history.
+function dropKeyFromUrl() {
   const url = new URL(window.location.href);
-  const key = url.searchParams.get("key");
-  if (key === null) return null;
+  if (!url.searchParams.has("key")) return;
   url.searchParams.delete("key");
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
-  return key;
 }
 
 // Calls onReady() once a valid password is available.
@@ -84,11 +81,8 @@ function setupGate(onReady) {
   });
   document.querySelectorAll(".js-lock").forEach((b) => b.addEventListener("click", lock));
 
-  const key = takeKeyFromUrl();
-  if (key) {
-    // Secret link: a wrong key falls back to the normal password screen.
-    tryLogin(key).then((result) => { if (result !== "ok") lock(); });
-  } else if (password) {
+  dropKeyFromUrl();
+  if (password) {
     onReady();
   } else {
     lock();
@@ -128,4 +122,101 @@ function renderMarkdown(md) {
   }
   closeList();
   return out.join("");
+}
+
+// "2026-12-03T10:04:00+00:00" -> "Dec 3, 2026, 5:04 AM" (local time)
+function fmtDate(iso, opts = { dateStyle: "medium", timeStyle: "short" }) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString(undefined, opts);
+}
+
+// ---------- proposed project updates (Amara) ----------
+// A card with Approve / Edit / Dismiss. Nothing is saved until Approve.
+const STAGE_NAMES = {
+  1: "Idea & validation", 2: "Design", 3: "Build with AI", 4: "Test & release",
+  5: "Launch & marketing", 6: "Revenue", 7: "After launch", 8: "Business",
+};
+
+function proposalEditor(p) {
+  if (p.field === "stage") {
+    return `<select name="value">${Object.entries(STAGE_NAMES).map(([n, name]) =>
+      `<option value="${n}" ${Number(n) === p.new ? "selected" : ""}>${n} – ${escapeHtml(name)}</option>`).join("")}</select>`;
+  }
+  const v = p.op === "set" ? (p.new ?? "") : (p.item ?? "");
+  return p.field === "app_idea"
+    ? `<textarea name="value" rows="3" maxlength="1000">${escapeHtml(v)}</textarea>`
+    : `<input name="value" maxlength="300" value="${escapeHtml(v)}">`;
+}
+
+function proposalStatusText(p) {
+  return p.status === "approved" ? "✓ Saved to your project" : p.status === "dismissed" ? "Dismissed" : "";
+}
+
+function proposalHtml(p) {
+  const pending = p.status === "pending";
+  return `<div class="proposal proposal-${p.status}" data-id="${escapeHtml(p.id)}">
+    <div class="proposal-head"><span class="tag">Proposed update</span>
+      <span class="proposal-summary">${escapeHtml(p.summary)}</span></div>
+    <div class="proposal-actions" ${pending ? "" : "hidden"}>
+      <button type="button" class="btn btn-primary btn-sm" data-act="approve">Approve</button>
+      ${p.op === "remove" ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-act="edit">Edit</button>'}
+      <button type="button" class="btn btn-ghost btn-sm" data-act="dismiss">Dismiss</button>
+    </div>
+    <form class="proposal-edit" hidden>
+      <label class="small muted">${escapeHtml(p.label)}${p.op === "add" ? " (item to add)" : ""}</label>
+      ${proposalEditor(p)}
+      <div class="proposal-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Save &amp; approve</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="cancel">Cancel</button>
+      </div>
+    </form>
+    <p class="proposal-status small" role="status">${proposalStatusText(p)}</p>
+  </div>`;
+}
+
+function proposalsHtml(list) {
+  return list && list.length ? `<div class="proposals">${list.map(proposalHtml).join("")}</div>` : "";
+}
+
+// Wires every .proposal inside root. onResolved(proposal, project) runs after approve/dismiss.
+function bindProposals(root, onResolved = () => {}) {
+  root.querySelectorAll(".proposal:not([data-bound])").forEach((el) => {
+    el.dataset.bound = "1";
+    const id = el.dataset.id;
+    const actions = el.querySelector(".proposal-actions");
+    const form = el.querySelector(".proposal-edit");
+    const status = el.querySelector(".proposal-status");
+    const busy = (on) => el.querySelectorAll("button").forEach((b) => { b.disabled = on; });
+
+    async function resolve(kind, value) {
+      busy(true);
+      status.textContent = "";
+      try {
+        const body = kind === "approve" && value !== undefined ? { value } : undefined;
+        const res = await api(`/api/proposals/${encodeURIComponent(id)}/${kind}`, { method: "POST", body });
+        el.className = `proposal proposal-${res.proposal.status}`;
+        el.querySelector(".proposal-summary").textContent = res.proposal.summary;
+        actions.hidden = true;
+        form.hidden = true;
+        status.textContent = proposalStatusText(res.proposal);
+        onResolved(res.proposal, res.project);
+      } catch (err) {
+        status.textContent = err.message;
+        busy(false);
+      }
+    }
+    el.addEventListener("click", (e) => {
+      const act = e.target.closest("button")?.dataset.act;
+      if (act === "approve") resolve("approve");
+      else if (act === "dismiss") resolve("dismiss");
+      else if (act === "edit") { actions.hidden = true; form.hidden = false; form.elements.value.focus(); }
+      else if (act === "cancel") { form.hidden = true; actions.hidden = false; }
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = form.elements.value.value.trim();
+      resolve("approve", form.elements.value.tagName === "SELECT" ? Number(raw) : raw);
+    });
+  });
 }

@@ -19,6 +19,6 @@ Testing a vibe-coded app (test plan a non-coder can run, beta testers via TestFl
 ## Hand off
 Fixing the bug → Diego (what to ask the AI). Store listing → Leila. Company and contracts → Elif.
 
-Team: Amara (`orchestrator`, Chief of Staff), 1 Ingrid (`idea-validation`), 2 Priya (`product-designer`), 3 Diego (`build-lead`), 4 Kwame (`release-compliance`), 5 Leila (`growth-advisor`), 6 Hyun-woo (`revenue-advisor`), 7 Rahim (`retention-support`), 8 Elif (`business-ops`), on-demand Jonas (`trend-scout`).
+Team: Amara (`orchestrator`, Chief of Staff), 1 Ingrid (`idea-validation`), 2 Priya (`product-designer`), 3 Diego (`build-lead`), 4 Kwame (`release-compliance`), 5 Leila (`growth-advisor`), 6 Hyun-woo (`revenue-advisor`), 7 Rahim (`retention-support`), 8 Elif (`business-ops`), trend scout Jonas (`trend-scout`).
 
 Knowledge: `knowledge/release-compliance/notes.md`. Answer in the `advisor-answer` format.

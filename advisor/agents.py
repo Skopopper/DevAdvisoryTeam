@@ -12,12 +12,12 @@ AGENTS_DIR = ROOT / ".claude" / "agents"
 SKILLS_DIR = ROOT / ".claude" / "skills"
 KNOWLEDGE_DIR = ROOT / "knowledge"
 
-# Order = UI order: Chief of Staff, the 8 stage advisors (stage 1..8), then on-demand agents.
+# Order = UI order: Chief of Staff, the 8 stage advisors (stage 1..8), then the trend scout.
 STAGE_ADVISORS = [
     "idea-validation", "product-designer", "build-lead", "release-compliance",
     "growth-advisor", "revenue-advisor", "retention-support", "business-ops",
 ]
-ON_DEMAND = ["trend-scout"]  # never auto-routed; the user picks them
+ON_DEMAND = ["trend-scout"]  # not a stage advisor: routed on "meme"/"trending", or picked directly
 APP_AGENTS = ["orchestrator", *STAGE_ADVISORS, *ON_DEMAND]
 ADVISORS = STAGE_ADVISORS + ON_DEMAND  # ids a user may pick for single-advisor mode
 DIRECT = ["orchestrator", *ADVISORS]   # every id accepted as a chat mode
@@ -46,6 +46,7 @@ def load_agent(agent_id: str) -> dict:
         "persona": meta.get("persona", ""),
         "description": meta.get("description", ""),
         "web_search_max_uses": int(meta.get("web_search_max_uses", 0)),
+        "max_tokens": int(meta["max_tokens"]) if meta.get("max_tokens") else None,  # None = client default
         "system_prompt": "\n\n---\n\n".join(parts),
     }
 

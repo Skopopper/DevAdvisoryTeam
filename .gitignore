@@ -6,6 +6,9 @@
 # Vercel
 .vercel/
 
+# Local SQLite database (dev and tests)
+.data/
+
 # Python
 .venv/
 __pycache__/

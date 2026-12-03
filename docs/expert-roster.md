@@ -17,7 +17,7 @@ The app's user is a **non-coding founder** (CEO / "ideas person") whose apps are
 | 6 | `revenue-advisor` | Hyun-woo | Pricing, subscriptions, trials, paywalls, store commission; **ad revenue** (banner, interstitial, rewarded; AdMob, AppLovin MAX, Unity Ads, Meta Audience Network mediation; eCPM, fill rate; App Tracking Transparency's effect on ad income); analytics | Stage advisor |
 | 7 | `retention-support` | Rahim | Retention and churn, re-engagement and notifications, ratings and review replies, support, feedback loops | Stage advisor |
 | 8 | `business-ops` | Elif | LLC vs sole proprietor, EIN, D-U-N-S, freelancer contracts and code ownership, taxes, store payouts | Stage advisor |
-| — | `trend-scout` | Jonas | Live trends via Claude's web search tool (max 3 searches per question), with sources | On demand only (never routed) |
+| — | `trend-scout` | Jonas | Memes and internet-trends scout (any topic, plus app and AI-tool news) via Claude's web search tool (max 3 searches), with sources. Keeps **Jonas's Notebook**: top 3 trends per run, marked new or still trending | Routed on "meme"/"trending", or picked; Notebook runs Sun/Wed 10:00 UTC and Run Now |
 
 All app agents share the skills `nlp-signals`, `advisor-answer` and `official-sources`; the orchestrator uses `nlp-signals`, `routing-map` and `advisor-answer`.
 
@@ -36,6 +36,11 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 - **Whole team:** the same routing; each advisor writes brief input (about 150 words, no hand-offs) and Amara merges it into one plan with a "Where you are / Next milestone / By when" block. The UI shows only Amara's plan (the one card tagged Team plan), with the advisors' input in a collapsed "See each advisor's input" section.
 - **One agent:** pick Amara ("what's next?"), any stage advisor, or Jonas (web search) directly.
 
+## Memory (v2)
+- **Project file:** app idea, current stage (1–8), next milestone, deadlines, key decisions. Only Amara gets it, in every request she answers (picked, planning/fallback, team merge). She never saves it: she proposes changes (field, old → new) that the founder approves, edits or dismisses. Edit it directly on the Project page.
+- **Chat history:** every chat is saved with its mode and timestamps and can be reopened on any device. Advisors still get only the last 6 messages.
+- **Jonas's Notebook:** Run Now or the cron saves the top 3 trends; normal chats with Jonas don't.
+
 ## Shared skills (`.claude/skills/<name>/SKILL.md`)
 | Skill | Purpose |
 |---|---|
@@ -48,12 +53,12 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 Each agent has `sources.md` (official links and what each covers) and `notes.md` (7–17 facts fetched from those pages, with the URL on every bullet). New sources are also listed in [resources.md](resources.md), which feeds the app's Resources page.
 
 ## How the app loads an agent
-1. Parse the frontmatter of `.claude/agents/<id>.md` and use `display_name` and `persona` in the UI. `advisor/agents.py` adds the stage number and role (`orchestrator`, `advisor`, `on-demand`).
+1. Parse the frontmatter of `.claude/agents/<id>.md` and use `display_name` and `persona` in the UI. `advisor/agents.py` adds the stage number and role (`orchestrator`, `advisor`, `on-demand` = the trend scout, who is not a stage advisor).
 2. System prompt = file body + the bodies of the skills listed in `skills` (from `.claude/skills/<name>/SKILL.md`) + `knowledge/<id>/notes.md`.
-3. If the frontmatter has `web_search_max_uses`, attach the web search tool with that limit.
+3. If the frontmatter has `web_search_max_uses`, attach the web search tool with that limit. An optional `max_tokens` raises the answer cap (Amara: 1500, room for her proposal block).
 4. Call `claude-haiku-5-5` (see [04-claude-api.md](04-claude-api.md)).
 
-Claude Code ignores frontmatter fields it doesn't use (`display_name`, `persona`, `web_search_max_uses`), so both consumers can share one file.
+Claude Code ignores frontmatter fields it doesn't use (`display_name`, `persona`, `web_search_max_uses`, `max_tokens`), so both consumers can share one file.
 
 ## History of ids
 | Earlier id | Now |

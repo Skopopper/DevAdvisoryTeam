@@ -38,6 +38,19 @@ def _sources(content) -> list[dict]:
     return out
 
 
+def _search_urls(content) -> list[str]:
+    """Every page URL the web search returned (cited or not), in order."""
+    seen, out = set(), []
+    for b in content:
+        if b.type == "web_search_tool_result" and isinstance(b.content, list):
+            for r in b.content:
+                url = getattr(r, "url", None)
+                if url and url not in seen:
+                    seen.add(url)
+                    out.append(url)
+    return out
+
+
 def _search_errors(content) -> list[str]:
     # Web search errors don't raise: the result block's content is an error object, not a list.
     return [
@@ -47,7 +60,8 @@ def _search_errors(content) -> list[str]:
     ]
 
 
-async def ask(system_prompt: str, user_content: str, web_search_max_uses: int = 0) -> dict:
+async def ask(system_prompt: str, user_content: str, web_search_max_uses: int = 0,
+              max_tokens: int | None = None) -> dict:
     client = _get_client()
     if client is None:
         return {"text": "", "error": "ANTHROPIC_API_KEY is not configured on the server."}
@@ -61,6 +75,8 @@ async def ask(system_prompt: str, user_content: str, web_search_max_uses: int = 
     if web_search_max_uses > 0:
         kwargs["max_tokens"] = MAX_TOKENS_WITH_SEARCH
         kwargs["tools"] = [web_search_tool(web_search_max_uses)]
+    if max_tokens:
+        kwargs["max_tokens"] = max(max_tokens, kwargs["max_tokens"])
 
     messages = [{"role": "user", "content": user_content}]
     content, usage = [], {"input_tokens": 0, "output_tokens": 0, "web_search_requests": 0}
@@ -94,4 +110,5 @@ async def ask(system_prompt: str, user_content: str, web_search_max_uses: int = 
     out = {"text": text, "stop_reason": resp.stop_reason, "usage": usage}
     if web_search_max_uses > 0:
         out["sources"] = _sources(content)
+        out["search_urls"] = _search_urls(content)
     return out

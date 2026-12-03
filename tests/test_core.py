@@ -1,5 +1,5 @@
 """Fast checks with no API calls: NLP output, EntityRuler labels, routing, agent loading,
-web-search request shape (fake client), password gate."""
+web-search request shape (fake client), owner-only password gate."""
 import json
 import sys
 from pathlib import Path
@@ -55,12 +55,36 @@ def test_fallback_is_chief_of_staff():
         assert [r["id"] for r in route(analyze(msg))] == ["orchestrator"]
 
 
-def test_router_only_returns_stage_advisors_or_fallback():
+def test_router_returns_jonas_only_for_memes_and_trending():
+    """Stage advisors and the fallback as before; the trend scout only on "meme"/"trending"."""
     cases = json.loads((ROOT / "docs" / "routing-test-set.json").read_text())
     for c in cases + [{"question": "What are the latest trends in AI apps this week?"}]:
+        q = c["question"].lower()
         for r in route(analyze(c["question"])):
-            assert r["id"] in STAGE_ADVISORS or r["id"] == "orchestrator"
-            assert r["id"] not in ON_DEMAND
+            assert r["id"] in STAGE_ADVISORS or r["id"] in ("orchestrator", *ON_DEMAND)
+            if r["id"] in ON_DEMAND:
+                assert "meme" in q or "trending" in q, c["question"]
+
+
+@pytest.mark.parametrize("msg", [
+    "What memes are going around this week?",
+    "Which meme should I post for my launch?",
+    "What's trending on Instagram today?",
+])
+def test_memes_and_trending_route_to_jonas(msg):
+    assert "trend-scout" in [r["id"] for r in route(analyze(msg))]
+
+
+@pytest.mark.parametrize("msg", [
+    "My video went viral, how do I turn views into downloads?",
+    "What are the latest trends in AI apps this week?",
+    "How do I price my app?",
+])
+def test_viral_and_other_questions_do_not_route_to_jonas(msg):
+    got = [r["id"] for r in route(analyze(msg))]
+    assert "trend-scout" not in got
+    if "viral" in msg:
+        assert "growth-advisor" in got
 
 
 def test_every_stage_advisor_is_must_at_least_twice():
@@ -234,7 +258,7 @@ def _chat_with_fake_ask(monkeypatch, mode, message):
 
     calls = []
 
-    async def fake_ask(system_prompt, user_content, web_search_max_uses=0):
+    async def fake_ask(system_prompt, user_content, web_search_max_uses=0, max_tokens=None):
         calls.append(user_content)
         return {"text": "input", "stop_reason": "end_turn"}
 
@@ -266,8 +290,8 @@ def test_auto_mode_advisors_answer_normally(monkeypatch):
     assert body["merged"] is None and calls and not any(TEAM_INPUT_NOTE in c for c in calls)
 
 
-# ---------- secret-link (guest key) login ----------
-# Fake values only; real keys live in environment variables, never in the repo.
+# ---------- owner-only gate: GUEST_KEY is ignored ----------
+# Fake values only; real secrets live in environment variables, never in the repo.
 def _gate_client(monkeypatch, guest=None):
     from fastapi.testclient import TestClient
 
@@ -291,24 +315,26 @@ def test_app_password_works_with_guest_key_set(monkeypatch):
     assert c.get("/api/experts", headers={"X-App-Password": "test-only-pw"}).status_code == 200
 
 
-def test_guest_key_works(monkeypatch):
+def test_guest_key_is_ignored(monkeypatch):
     c = _gate_client(monkeypatch, guest="test-guest-key")
-    assert _login(c, "test-guest-key") == 204
-    assert c.get("/api/experts", headers={"X-App-Password": "test-guest-key"}).status_code == 200
+    assert _login(c, "test-guest-key") == 401
+    h = {"X-App-Password": "test-guest-key"}
+    for path in ("/api/experts", "/api/project", "/api/notebook", "/api/conversations"):
+        assert c.get(path, headers=h).status_code == 401, path
+    assert c.post("/api/chat", headers=h, json={"message": "hi"}).status_code == 401
 
 
-def test_wrong_key_fails(monkeypatch):
+def test_wrong_password_fails(monkeypatch):
     c = _gate_client(monkeypatch, guest="test-guest-key")
     assert _login(c, "not-the-key") == 401
-    assert _login(c, "test-guest-key-extra") == 401
+    assert _login(c, "test-only-pw-extra") == 401
     assert c.get("/api/experts", headers={"X-App-Password": "not-the-key"}).status_code == 401
 
 
 @pytest.mark.parametrize("guest", [None, ""])
-def test_unset_or_empty_guest_key_does_not_open_the_gate(monkeypatch, guest):
+def test_empty_password_never_opens_the_gate(monkeypatch, guest):
     c = _gate_client(monkeypatch, guest=guest)
-    assert _login(c, "") == 401                 # empty submission never matches an empty GUEST_KEY
-    assert _login(c, "test-guest-key") == 401   # only APP_PASSWORD works
+    assert _login(c, "") == 401
     assert c.get("/api/experts").status_code == 401                                    # no header
     assert c.get("/api/experts", headers={"X-App-Password": ""}).status_code == 401    # empty header
     assert _login(c, "test-only-pw") == 204
