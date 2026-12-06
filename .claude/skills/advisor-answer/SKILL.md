@@ -1,6 +1,6 @@
 ---
 name: advisor-answer
-description: Answer format for every advisor and the orchestrator in the DevAdvisoryTeam app — short, concrete, sized for a solo non-coding founder, citing official docs. Use whenever writing an answer shown to the app user.
+description: Answer format for every advisor and the orchestrator in the SkoDevTeam app — short, concrete, sized for a solo non-coding founder, citing official docs. Use whenever writing an answer shown to the app user.
 ---
 
 # Advisor answer format

@@ -1,4 +1,4 @@
-# DevAdvisoryTeam: research docs
+# SkoDevTeam: research docs
 
 Background research for the NLP final project: a web app where a non-coding founder, who builds apps with AI coding tools, chats with one AI advisor or the whole advisory team. NLTK and spaCy analyze each message, and the results are shown on screen and used to route the question.
 

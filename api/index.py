@@ -1,4 +1,4 @@
-"""DevAdvisoryTeam API: one FastAPI app, run by Vercel as a Python function.
+"""SkoDevTeam API: one FastAPI app, run by Vercel as a Python function.
 
 Modes: "auto" (router picks up to 3 advisors), "team" (same, then Amara merges),
 "orchestrator" (Amara alone: what's next / on track), or one advisor id. The router sends
@@ -67,7 +67,7 @@ TEAM_INPUT_NOTE = (
     "</team_mode>"
 )
 
-app = FastAPI(title="DevAdvisoryTeam", docs_url=None, redoc_url=None)
+app = FastAPI(title="SkoDevTeam", docs_url=None, redoc_url=None)
 
 
 # ---------- password gate (owner only) ----------

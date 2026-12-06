@@ -1,4 +1,6 @@
-# DevAdvisoryTeam
+# SkoDevTeam
+_The repo is still named DevAdvisoryTeam._
+
 An AI advisory team that takes a non-coding founder from app idea to launch and beyond. CAI2300C NLP final project.
 
 **Live app:** https://dev-advisory-team.vercel.app (password-protected)
