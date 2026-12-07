@@ -49,7 +49,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from advisor import drafts, ideas, memory, notebook, storage  # noqa: E402
+from advisor import drafts, ideas, links, memory, notebook, storage  # noqa: E402
 from advisor.agents import DIRECT, load_agent, public_roster  # noqa: E402
 from advisor.claude_client import ask  # noqa: E402
 from advisor.nlp import analyze  # noqa: E402
@@ -380,8 +380,12 @@ async def chat(body: ChatIn) -> dict:
             return f"{content}\n\n{TEAM_INPUT_NOTE}"
         return amara_content if agent["id"] == ORCH else content
 
+    # The web fetch tool is attached only when this message contains a link (no link = no tool, no cost).
+    # The team merge below never gets it: the advisors already read the page.
+    fetch_kw = {"fetch": True} if links.find_urls(body.message) else {}
     results = await asyncio.gather(
-        *(ask(a["system_prompt"], content_for(a), a["web_search_max_uses"], a["max_tokens"]) for a in agents)
+        *(ask(a["system_prompt"], content_for(a), a["web_search_max_uses"], a["max_tokens"], **fetch_kw)
+          for a in agents)
     )
     answers = [
         {"id": a["id"], "display_name": a["display_name"], **res} for a, res in zip(agents, results)

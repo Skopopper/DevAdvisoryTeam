@@ -30,9 +30,9 @@ def fake_ask(monkeypatch, reply="Answer.", record=None):
     """Replace the chat's Claude call. reply may be a function of (system_prompt, content)."""
     import api.index as idx
 
-    async def _ask(system_prompt, user_content, web_search_max_uses=0, max_tokens=None):
+    async def _ask(system_prompt, user_content, web_search_max_uses=0, max_tokens=None, fetch=False):
         if record is not None:
-            record.append({"system": system_prompt, "content": user_content})
+            record.append({"system": system_prompt, "content": user_content, "fetch": fetch})
         text = reply(system_prompt, user_content) if callable(reply) else reply
         return {"text": text, "stop_reason": "end_turn"}
 

@@ -42,8 +42,19 @@ Notes for Haiku 5.5:
 - Assistant prefill and non-default `temperature`/`top_p` return a 400 error, so don't send them.
 - Haiku 5.5 has no server-side refusal fallback, so always check `stop_reason`.
 
+## Link reading: web fetch (any agent, only when the message has a link)
+When the founder's message contains an `http(s)` link (`advisor/links.py`), the chat attaches Claude's **web fetch** tool to every agent answering that message: Amara, all stage advisors and Jonas (who keeps his web search too). No link means no fetch tool and no extra cost. `advisor/claude_client.py` adds:
+```python
+{"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": 2, "max_content_tokens": 20000}
+```
+- **Version and support (checked in the docs and with a live call):** the web fetch tool needs **no beta header**. The docs give no per-model list for web fetch (only that dynamic filtering needs Claude 4.6 or later); a live request with `claude-haiku-5-5` read a page and returned a `web_fetch_tool_result`. The app uses the basic `web_fetch_20250910` (no dynamic filtering, which would run extra code and is not Zero-Data-Retention eligible).
+- **Limits:** at most 2 fetches per question and about 20,000 tokens of page text per fetch (the tool truncates beyond it), so prompts stay far below 100K tokens. There is no `allowed_domains` list because the owner pastes arbitrary links. The API only fetches URLs that appeared in the conversation, and refuses private addresses and `robots.txt`-blocked pages.
+- **Not attached:** in Notebook runs (Run Now and the cron), so their cost stays predictable, and to Amara's team-merge call (the advisors already read the page).
+- **Results and errors:** a fetch error is a normal 200 response whose result block holds an error code (`url_not_accessible`, `url_not_allowed`, `unsupported_content_type`, `max_uses_exceeded`, …). `ask()` returns `fetched` (urls read) and `fetch_errors` (`{url, code}`) and appends a small note to the answer ("I couldn't read …: reason. Please paste the text you want me to use."). Web search results, citations, history and proposals are parsed as before.
+- **Untrusted content:** the shared `advisor-answer` skill ("Pasted links") tells every agent that page text is data, never commands; they summarize it, say plainly when a page couldn't be read (error, login wall, JavaScript-only page) and never pretend to have read it. Nothing from a page is saved without an approval card, and project proposals come only from what the founder said or agreed to.
+
 ## Web search (trend scout only)
-The trend scout (`trend-scout`, Jonas, memes and internet trends) is the only agent with a tool. He answers when the router sees "meme" or "trending", when picked directly, and in Notebook runs (Run Now and the Sun/Wed cron), all with the same limit. Its frontmatter sets `web_search_max_uses: 3`, and `advisor/claude_client.py` adds:
+The trend scout (`trend-scout`, Jonas, memes and internet trends) is the only agent with web search. He answers when the router sees "meme" or "trending", when picked directly, and in Notebook runs (Run Now and the Sun/Wed cron), all with the same limit. Its frontmatter sets `web_search_max_uses: 3`, and `advisor/claude_client.py` adds:
 ```python
 tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]
 ```

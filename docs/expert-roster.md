@@ -38,6 +38,7 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 
 ## Memory (v2)
 - **Project file:** name, app idea, current stage (1–8), next milestone, deadlines, key decisions, plus the project's organized (compact) notes. Only Amara gets it, only for the **active** project, in every request she answers (picked, planning/fallback, team merge). In brainstorm mode (no project) nobody gets a project file. Raw notes and other projects never reach her. She mentions the project only when it is relevant to the question. She never saves it: she proposes changes (field, old → new) that the founder approves, edits or dismisses.
+- **Pasted links:** if the founder's message has a link, every agent answering it can read the page (web fetch, max 2 per question). Jonas keeps his search; Notebook runs never fetch. Page text is untrusted data; nothing from a page is saved without an approval card.
 - **Ideas shelf:** never in any prompt by default. After the founder types "revisit" and an idea's name, the server finds that one idea (plain database search) and attaches it to Amara only.
 - **Extra Amara tasks (one AI call each):** *Promote* (draft a project file from a chat or idea) and *Tidy notes* (compact organized notes plus suggested deadlines and decisions). Both end in an approval card.
 - **Chat history:** every chat is saved with its mode and timestamps and can be reopened on any device. Advisors still get only the last 6 messages.
