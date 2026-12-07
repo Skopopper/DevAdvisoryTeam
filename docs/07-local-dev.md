@@ -55,8 +55,8 @@ Leave `DATABASE_URL` empty locally: the app then uses a SQLite file in `.data/` 
 |---|---|---|
 | `POST /api/login` | `{password}` | 204, or 401 |
 | `GET /api/experts` | – | display names and personas from `.claude/agents/` |
-| `POST /api/analyze` | `{message}` | NLTK + spaCy analysis and routing (no Claude call) |
-| `POST /api/chat` | `{message, mode: "auto" \| "team" \| "orchestrator" \| <advisor id>, history: [last 6 {role, content, speaker}], conversation_id?, project_id?, idea_id?}` (a link in `message` also attaches the web fetch tool; no `project_id` = brainstorm; the message `brainstorm` returns Jonas's 3 newest saved items with no AI call; `revisit …` with several matches returns `needs_choice`) | analysis, routing, `answers[]` (each with `content`; the trend scout's adds `sources[]`; Amara's adds `proposals[]`), `merged` (team mode), `conversation_id`, `saved` |
+| `POST /api/analyze` | `{message, mode?, history?}` | NLTK + spaCy analysis and routing (no Claude call); applies name addressing and "rerun" like `/api/chat` and returns `directed: true` when it did |
+| `POST /api/chat` | `{message, mode: "auto" \| "team" \| "orchestrator" \| <advisor id>, history: [last 6 {role, content, speaker}], conversation_id?, project_id?, idea_id?}` (a link in `message` also attaches the web fetch tool; no `project_id` = brainstorm; the message `brainstorm` returns Jonas's 3 newest saved items with no AI call; `revisit …` with several matches returns `needs_choice`; a message starting with advisors' first names goes to them; a bare `rerun` re-sends the previous user message from `history` and adds `rerun: {message}`, or returns a one-line `notice` reply when there is none) | analysis, routing, `answers[]` (each with `content`; the trend scout's adds `sources[]`; Amara's adds `proposals[]`), `merged` (team mode), `conversation_id`, `saved` |
 | `GET /api/resources` | – | sections and links from `docs/resources.md` |
 | `GET /api/conversations` | – | saved chats, newest first |
 | `GET /api/conversations/{id}` | – | one chat: messages (with mode, timestamps) and their proposals |

@@ -10,7 +10,7 @@ header with APP_PASSWORD. The cron route needs "Authorization: Bearer <CRON_SECR
 Routes (all under /api):
   POST   /api/login                    {password}                        -> 204 or 401
   GET    /api/experts                                                    -> roster + whether storage is on
-  POST   /api/analyze                  {message}                         -> NLTK + spaCy analysis and routing
+  POST   /api/analyze                  {message, mode?, history?}        -> NLTK + spaCy analysis and routing
   POST   /api/chat                     {message, mode, history, conversation_id?}
                                        -> analysis, routing, answers, merged plan, proposals, conversation_id
   GET    /api/resources                                                  -> links parsed from docs/resources.md
@@ -49,7 +49,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from advisor import depth, drafts, ideas, links, memory, notebook, storage  # noqa: E402
+from advisor import addressing, depth, drafts, ideas, links, memory, notebook, storage  # noqa: E402
 from advisor.agents import DIRECT, load_agent, public_roster  # noqa: E402
 from advisor.claude_client import ask  # noqa: E402
 from advisor.nlp import analyze  # noqa: E402
@@ -140,19 +140,19 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=200)
 
 
-class AnalyzeIn(BaseModel):
-    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
-
-
 class Turn(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(max_length=6000)
     speaker: str | None = Field(default=None, max_length=80)
 
 
-class ChatIn(AnalyzeIn):
+class AnalyzeIn(BaseModel):
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     mode: str = "auto"  # "auto" | "team" | "orchestrator" | an advisor id (incl. the trend scout)
-    history: list[Turn] = Field(default_factory=list)
+    history: list[Turn] = Field(default_factory=list)  # /api/analyze uses it only to resolve "rerun"
+
+
+class ChatIn(AnalyzeIn):
     conversation_id: str | None = Field(default=None, max_length=64)
     project_id: str | None = Field(default=None, max_length=64)  # None = brainstorm (no project file)
     idea_id: str | None = Field(default=None, max_length=64)     # chosen after a "revisit" lookup
@@ -262,6 +262,55 @@ def _revisit(body: "ChatIn") -> tuple[dict | None, list[dict]]:
     return (found[0], []) if len(found) == 1 else (None, found)
 
 
+ADDRESSED_REASON = "addressed by name (keyword routing skipped)"
+RERUN_REASON = "rerun of your previous message"
+NO_RERUN_TEXT = "There's no previous message in this chat to rerun. Type your question and I'll route it."
+
+
+def _resolve(body: "AnalyzeIn") -> dict:
+    """Name addressing and "rerun", checked before keyword routing. No AI call.
+
+    Returns {"message", "history", "mode", "ids", "rerun"}, or {"no_previous": True} for a rerun
+    with nothing to rerun. Name addressing applies in Auto and Whole team modes (in a single-advisor
+    mode the picked advisor answers) and to a rerun. A rerun re-sends the previous user message in
+    this chat (the command's own words are not routed) through Auto routing, or to the advisors the
+    command addresses ("Amara, rerun that").
+    """
+    ids, rest = addressing.addressed(body.message)
+    out = {"message": body.message, "history": body.history, "mode": body.mode, "ids": [], "rerun": False}
+    if addressing.is_rerun(rest):
+        for i in range(len(body.history) - 1, -1, -1):
+            turn = body.history[i]
+            if turn.role == "user" and not addressing.is_rerun(addressing.addressed(turn.content)[1]):
+                prev_ids, _ = addressing.addressed(turn.content)
+                return {"message": turn.content, "history": body.history[:i], "rerun": True,
+                        "mode": "team" if body.mode == "team" and len(ids) >= 2 else "auto",
+                        "ids": (ids or prev_ids)[:MAX_EXPERTS]}
+        return {"no_previous": True}
+    if body.mode in ("auto", "team"):
+        out["ids"] = ids[:MAX_EXPERTS]
+    return out
+
+
+def _routing_after(resolved: dict, analysis: dict) -> list[dict]:
+    if resolved["ids"]:
+        reason = ADDRESSED_REASON + (f" · {RERUN_REASON}" if resolved["rerun"] else "")
+        return [{"id": i, "score": None, "reason": reason} for i in resolved["ids"]]
+    routing = _routing_for(resolved["mode"], analysis)
+    if resolved["rerun"]:
+        routing = [{**r, "reason": f"{RERUN_REASON} · {r['reason']}"} for r in routing]
+    return routing
+
+
+def _no_rerun_reply(body: "ChatIn", analysis: dict) -> dict:
+    amara = load_agent(ORCH)
+    return {"mode": body.mode, "analysis": analysis, "notice": True, "merged": None,
+            "routing": [{"id": amara["id"], "score": None, "reason": "rerun: nothing to rerun"}],
+            "answers": [{"id": amara["id"], "display_name": amara["display_name"], "text": NO_RERUN_TEXT,
+                         "content": NO_RERUN_TEXT, "stop_reason": "end_turn"}],
+            "conversation_id": None, "saved": False}
+
+
 def _brainstorm_reply(body: "ChatIn", analysis: dict) -> dict:
     """Jonas checks in with his newest saved items. No web search and no AI call."""
     items = []
@@ -348,34 +397,46 @@ def experts() -> dict:
 
 @app.post("/api/analyze", dependencies=[Depends(require_password)])
 def analyze_route(body: AnalyzeIn) -> dict:
-    analysis = analyze(body.message)
-    return {"analysis": analysis, "routing": route(analysis, MAX_EXPERTS)}
+    resolved = _resolve(body)
+    if resolved.get("no_previous"):
+        return {"analysis": analyze(body.message), "routing": [{"id": ORCH, "score": None,
+                "reason": "rerun: nothing to rerun"}], "directed": True}
+    analysis = analyze(resolved["message"])
+    directed = bool(resolved["ids"]) or resolved["rerun"]
+    routing = _routing_after(resolved, analysis) if directed else route(analysis, MAX_EXPERTS)
+    return {"analysis": analysis, "routing": routing, "directed": directed}
 
 
 @app.post("/api/chat", dependencies=[Depends(require_password)])
 async def chat(body: ChatIn) -> dict:
-    analysis = analyze(body.message)
-    if ideas.is_brainstorm(body.message):
+    resolved = _resolve(body)
+    if resolved.get("no_previous"):
+        return _no_rerun_reply(body, analyze(body.message))
+    # q = what the advisors answer: the message itself, or for a rerun the previous message (with the
+    # history before it). The founder's own words (body) are what gets saved.
+    q = body.model_copy(update={"message": resolved["message"], "history": resolved["history"]})
+    analysis = analyze(q.message)
+    if ideas.is_brainstorm(q.message):
         return _brainstorm_reply(body, analysis)
     project = _chat_project(body.project_id)  # None = brainstorm: no project file goes to anyone
-    idea, choices = _revisit(body)
+    idea, choices = _revisit(q)
     if choices:  # several shelf ideas match: ask which, no AI call
         return {"needs_choice": {"message": "Which idea do you want to revisit?",
                                  "options": [{"id": c["id"], "title": c["title"], "summary": c["summary"][:160]}
                                              for c in choices[:6]]}}
-    routing = _routing_for(body.mode, analysis)
-    if idea is not None and body.mode == "auto":
+    routing = _routing_after(resolved, analysis)
+    if idea is not None and resolved["mode"] == "auto" and not resolved["ids"]:
         routing = [{"id": ORCH, "score": None, "reason": "you asked to revisit a saved idea"}]
-    content = _user_content(body.message, body.history, analysis)
+    content = _user_content(q.message, q.history, analysis)
 
     agents = [load_agent(r["id"]) for r in routing]
-    will_merge = body.mode == "team" and len(agents) >= 2
+    will_merge = resolved["mode"] == "team" and len(agents) >= 2
     # Only Amara sees the active project's file (with its compact notes) and a revisited idea.
     blocks = "\n\n".join(b for b in (memory.project_block(project) if project is not None else "",
                                       ideas.idea_block(idea) if idea is not None else "") if b)
-    amara_content = _user_content(body.message, body.history, analysis, blocks)
+    amara_content = _user_content(q.message, q.history, analysis, blocks)
 
-    go_deeper = depth.wants_depth(body.message)
+    go_deeper = depth.wants_depth(q.message)
 
     def content_for(agent: dict) -> str:
         base = content if will_merge or agent["id"] != ORCH else amara_content
@@ -388,7 +449,7 @@ async def chat(body: ChatIn) -> dict:
 
     # The web fetch tool is attached only when this message contains a link (no link = no tool, no cost).
     # The team merge below never gets it: the advisors already read the page.
-    fetch_kw = {"fetch": True} if links.find_urls(body.message) else {}
+    fetch_kw = {"fetch": True} if links.find_urls(q.message) else {}
     results = await asyncio.gather(
         *(ask(a["system_prompt"], content_for(a), a["web_search_max_uses"],
               depth.max_tokens_for(a["max_tokens"], go_deeper), **fetch_kw)
@@ -434,8 +495,11 @@ async def chat(body: ChatIn) -> dict:
     if amara is not None:
         amara["proposals"] = proposals
 
-    return {"mode": body.mode, "analysis": analysis, "routing": routing, "answers": answers, "merged": merged,
-            "conversation_id": conversation_id, "saved": saved}
+    out = {"mode": body.mode, "analysis": analysis, "routing": routing, "answers": answers, "merged": merged,
+           "conversation_id": conversation_id, "saved": saved}
+    if resolved["rerun"]:
+        out["rerun"] = {"message": q.message}
+    return out
 
 
 @app.get("/api/resources", dependencies=[Depends(require_password)])

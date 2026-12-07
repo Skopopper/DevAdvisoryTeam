@@ -330,6 +330,7 @@ function showTyping(ids) {
 // ---------- "why these advisors?" (collapsed line: routing reason + sentiment) ----------
 function renderAnalysis(analysis, routing, mode) {
   const sent = analysis.nltk.sentiment;
+  const byName = routing.some((r) => r.reason?.startsWith("addressed by name"));
   const routeRows = routing.map((r) => `
     <li>${avatar(r.id, "avatar-sm")}<div><strong>${escapeHtml(state.experts[r.id]?.display_name || r.id)}</strong>
       ${r.score !== null && r.score !== undefined ? `<span class="score">score ${r.score}</span>` : ""}
@@ -338,7 +339,7 @@ function renderAnalysis(analysis, routing, mode) {
     <ul class="route-list">${routeRows}</ul>
     <p class="small">Sentiment: <span class="sent-label sent-${sent.label}">${sent.label}</span>
       <span class="mono">${sent.compound >= 0 ? "+" : ""}${sent.compound.toFixed(2)}</span>
-      <span class="muted">(NLTK VADER; ${mode === "auto" || mode === "team" ? "advisors picked by the routing rules" : "advisor chosen by you"})</span></p>`;
+      <span class="muted">(NLTK VADER; ${byName ? "addressed by name, keyword routing skipped" : mode === "auto" || mode === "team" ? "advisors picked by the routing rules" : "advisor chosen by you"})</span></p>`;
 }
 
 // ---------- sending ----------
@@ -359,10 +360,11 @@ async function submitMessage(text, { ideaId = null } = {}) {
   let typing;
   try {
     // 1) Fast: analysis + routing, shown before any advisor answers.
-    const pre = await api("/api/analyze", { method: "POST", body: { message: text } });
-    const isAdvisor = state.mode !== "auto" && state.mode !== "team";  // picked one agent directly
+    // (history and mode let the server resolve "Amara, ..." addressing and "rerun" the same way /api/chat will)
+    const pre = await api("/api/analyze", { method: "POST", body: { message: text, mode: state.mode, history } });
+    const isAdvisor = state.mode !== "auto" && state.mode !== "team" && !pre.directed;  // picked one agent directly
     const routing = isAdvisor ? [{ id: state.mode, score: null, reason: "picked by you" }] : pre.routing;
-    renderAnalysis(pre.analysis, routing, state.mode);
+    renderAnalysis(pre.analysis, routing, pre.directed ? "auto" : state.mode);
     typing = showTyping(routing.map((r) => r.id));
 
     // 2) Answers from Claude.
@@ -379,6 +381,7 @@ async function submitMessage(text, { ideaId = null } = {}) {
     }
     if (res.brainstorm) await setProject("");  // brainstorm = no project attached
     if (res.conversation_id) state.conversationId = res.conversation_id;
+    if (res.analysis && res.routing) renderAnalysis(res.analysis, res.routing, res.rerun ? "auto" : state.mode);
     const reasons = Object.fromEntries(res.routing.map((r) => [r.id, r.reason]));
     // a.content = answer text plus its web sources (the server adds them, so they are saved too).
     const toMsg = (a) => ({ role: "assistant", id: a.id, speaker: a.display_name, content: a.content ?? a.text ?? "",
@@ -398,7 +401,7 @@ async function submitMessage(text, { ideaId = null } = {}) {
     saveChat();
     if (state.storage && !hist.panel.hidden) refreshHistory();
     if (res.answers.some((a) => a.proposals?.length)) loadNotes();
-    if (state.storage && res.saved === false && !res.brainstorm) {
+    if (state.storage && res.saved === false && !res.brainstorm && !res.notice) {
       appendMessage({ role: "assistant", id: "system", speaker: "System", error: "This chat couldn't be saved to the database." });
     }
   } catch (err) {
