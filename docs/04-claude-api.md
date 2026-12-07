@@ -71,7 +71,7 @@ Source: [Web search tool](https://platform.claude.com/docs/en/agents-and-tools/t
 | Lever | Setting |
 |---|---|
 | Model | `claude-haiku-5-5`: **$0.10 / $0.50 per 1M input / output tokens** (prompts up to 100K) |
-| Output cap | `max_tokens` 600–800 per expert; also ask for "≤ 150 words" in the system prompt |
+| Output cap | `max_tokens` 1500 per advisor and Amara (frontmatter), 2500 only for a "go deeper" reply (`advisor/depth.py`), 2000+ when a web tool is attached. Thinking counts toward the cap: a ~400-word Haiku answer used about 1650 output tokens in testing. The prompts ask for about 100-150 words (about 400 on go deeper), so the cap is a safety net, not a target; a capped answer ends with "(Answer cut off at the length limit.)" |
 | Experts per question | Router picks **at most 3** (`MAX_EXPERTS=3` env var); single-expert mode = 1 call |
 | Web search | Trend scout only (meme/trending questions, picked directly, Notebook runs), `max_uses: 3` (≈ $0.03 per answer at most) |
 | Team mode | Run the selected experts, then one short orchestrator call (`max_tokens` ≈ 500) to merge their answers |

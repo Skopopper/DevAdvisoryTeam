@@ -18,6 +18,6 @@ Background research for the NLP final project: a web app where a non-coding foun
 **Key decisions so far**
 - One FastAPI app on Vercel. spaCy + `en_core_web_sm` + NLTK fit easily: about 210 MB measured, against a 500 MB Python limit.
 - The NLTK data is bundled in the repo, not downloaded at runtime. The spaCy model is installed from its wheel URL in `requirements.txt`.
-- `claude-haiku-5-5` with `max_tokens` ≈ 800, effort `low`, and at most 3 experts per question: about $0.002 per team answer.
+- `claude-haiku-5-5` with `max_tokens` 1500 per advisor (2500 on "go deeper"), answers of about 100-150 words, effort `low`, and at most 3 experts per question: about $0.002 per team answer.
 - The API key and the app password live only in environment variables, and `.env` is gitignored.
 - The 10 researched roles became 8 stage advisors (idea → design → build → test & release → launch → revenue → after launch → business), a memes and trends scout with web search (routed on "meme"/"trending" since v2), a Chief of Staff (orchestrator), 2 NLP owners and 1 meta agent; see [expert-roster.md](expert-roster.md). Agents live in `.claude/agents/`, skills in `.claude/skills/`, and per-agent facts in `knowledge/<id>/`.

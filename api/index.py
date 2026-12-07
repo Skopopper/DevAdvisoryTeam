@@ -49,7 +49,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from advisor import drafts, ideas, links, memory, notebook, storage  # noqa: E402
+from advisor import depth, drafts, ideas, links, memory, notebook, storage  # noqa: E402
 from advisor.agents import DIRECT, load_agent, public_roster  # noqa: E402
 from advisor.claude_client import ask  # noqa: E402
 from advisor.nlp import analyze  # noqa: E402
@@ -375,16 +375,23 @@ async def chat(body: ChatIn) -> dict:
                                       ideas.idea_block(idea) if idea is not None else "") if b)
     amara_content = _user_content(body.message, body.history, analysis, blocks)
 
+    go_deeper = depth.wants_depth(body.message)
+
     def content_for(agent: dict) -> str:
+        base = content if will_merge or agent["id"] != ORCH else amara_content
+        notes = [depth.co_advisors_note(agent["id"], agents)]
         if will_merge:
-            return f"{content}\n\n{TEAM_INPUT_NOTE}"
-        return amara_content if agent["id"] == ORCH else content
+            notes.append(TEAM_INPUT_NOTE)
+        if go_deeper:  # after the team note: it lifts that note's length limit for this reply
+            notes.append(depth.GO_DEEPER_NOTE)
+        return "\n\n".join([base] + [n for n in notes if n])
 
     # The web fetch tool is attached only when this message contains a link (no link = no tool, no cost).
     # The team merge below never gets it: the advisors already read the page.
     fetch_kw = {"fetch": True} if links.find_urls(body.message) else {}
     results = await asyncio.gather(
-        *(ask(a["system_prompt"], content_for(a), a["web_search_max_uses"], a["max_tokens"], **fetch_kw)
+        *(ask(a["system_prompt"], content_for(a), a["web_search_max_uses"],
+              depth.max_tokens_for(a["max_tokens"], go_deeper), **fetch_kw)
           for a in agents)
     )
     answers = [
@@ -400,9 +407,11 @@ async def chat(body: ChatIn) -> dict:
         )
         merge_prompt = (
             f"{amara_content}\n\n<advisor_answers>\n{bundle}\n</advisor_answers>\n\n"
-            "Merge step: write the team's single plan from these answers, following your instructions."
+            + (f"{depth.GO_DEEPER_NOTE}\n\n" if go_deeper else "")
+            + "Merge step: write the team's single plan from these answers, following your instructions."
         )
-        merged = {"id": orch["id"], "display_name": orch["display_name"], **await ask(orch["system_prompt"], merge_prompt, 0, orch["max_tokens"])}
+        merged = {"id": orch["id"], "display_name": orch["display_name"], **await ask(orch["system_prompt"], merge_prompt, 0,
+                                                                         depth.max_tokens_for(orch["max_tokens"], go_deeper))}
 
     # Amara's proposed project updates: stripped from every answer, kept only from Amara's.
     amara, raw_updates = None, []

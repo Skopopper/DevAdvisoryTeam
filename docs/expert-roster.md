@@ -49,7 +49,7 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 |---|---|
 | `nlp-signals` | How to read the NLTK/spaCy analysis fields; tone rule for negative sentiment |
 | `routing-map` | Entity ids and keywords mapped to the 8 stage advisors; 3-expert cap; fallback; how the test set is scored |
-| `advisor-answer` | Answer format: 150 words or less, next steps phrased for a non-coder, cite official docs, stay in scope |
+| `advisor-answer` | Answer format: lead with the answer, about 100-150 words (up to about 400 on "go deeper"), don't repeat other advisors in the same reply, next steps phrased for a non-coder, cite official docs, stay in scope |
 | `official-sources` | Where the curated links live and the rules for citing them |
 
 ## Knowledge (`knowledge/<id>/`)
@@ -58,7 +58,7 @@ Each agent has `sources.md` (official links and what each covers) and `notes.md`
 ## How the app loads an agent
 1. Parse the frontmatter of `.claude/agents/<id>.md` and use `display_name` and `persona` in the UI. `advisor/agents.py` adds the stage number and role (`orchestrator`, `advisor`, `on-demand` = the trend scout, who is not a stage advisor).
 2. System prompt = file body + the bodies of the skills listed in `skills` (from `.claude/skills/<name>/SKILL.md`) + `knowledge/<id>/notes.md`.
-3. If the frontmatter has `web_search_max_uses`, attach the web search tool with that limit. An optional `max_tokens` raises the answer cap (Amara: 1500, room for her proposal block).
+3. If the frontmatter has `web_search_max_uses`, attach the web search tool with that limit. An optional `max_tokens` sets the answer cap: 1500 for Amara, every stage advisor and Jonas (the client default is 1000). A "go deeper" message raises it to 2500 for that reply. The app also adds an `<also_answering>` block naming the other advisors on the same message, and a `<go_deeper>` block when the founder asks for more detail.
 4. Call `claude-haiku-5-5` (see [04-claude-api.md](04-claude-api.md)).
 
 Claude Code ignores frontmatter fields it doesn't use (`display_name`, `persona`, `web_search_max_uses`, `max_tokens`), so both consumers can share one file.
