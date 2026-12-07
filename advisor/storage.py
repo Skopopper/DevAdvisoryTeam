@@ -12,12 +12,15 @@ converted to `%s` for Postgres. JSON values are stored as TEXT so both backends 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+log = logging.getLogger("devadvisoryteam")
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SQLITE = ROOT / ".data" / "devadvisory.sqlite3"
@@ -79,6 +82,64 @@ SCHEMA = [
 ]
 
 
+# ---- v2 phase A: projects, notes archive, ideas shelf, flat notebook items ----
+# Created in ONE transaction by _migrate() (rolled back as a whole on failure). Nothing is
+# copied from the old tables and nothing is dropped or deleted. Safe to run any number of times.
+NEW_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        app_idea TEXT NOT NULL DEFAULT '',
+        stage INTEGER,
+        next_milestone TEXT NOT NULL DEFAULT '',
+        deadlines TEXT NOT NULL DEFAULT '[]',
+        key_decisions TEXT NOT NULL DEFAULT '[]',
+        notes_raw TEXT NOT NULL DEFAULT '',
+        notes_compact TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS notes_archive (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        body TEXT NOT NULL,
+        archived_at TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS notes_archive_by_project ON notes_archive (project_id, archived_at)",
+    """CREATE TABLE IF NOT EXISTS ideas (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL,
+        source_ref TEXT,
+        created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open'
+    )""",
+    """CREATE TABLE IF NOT EXISTS notebook_items (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        trigger TEXT NOT NULL,
+        title TEXT NOT NULL,
+        why TEXT NOT NULL,
+        status TEXT NOT NULL,
+        sources TEXT NOT NULL DEFAULT '[]'
+    )""",
+    "CREATE INDEX IF NOT EXISTS notebook_items_by_date ON notebook_items (created_at)",
+]
+# (table, column, declaration): added only if missing; always nullable.
+NEW_COLUMNS = [
+    ("conversations", "project_id", "TEXT"),
+    ("proposals", "project_id", "TEXT"),
+    ("proposals", "kind", "TEXT DEFAULT 'field'"),
+]
+PROJECT_EDIT = ("name",) + PROJECT_FIELDS + ("notes_raw",)
+IDEA_STATUSES = ("open", "promoted", "dropped")
+
+
 class StorageUnavailable(RuntimeError):
     pass
 
@@ -115,9 +176,12 @@ def _new_id() -> str:
 _initialized: set[str] = set()
 
 
+_state: dict[str, bool] = {}  # connection key -> did the v2 phase A schema step succeed
+
+
 class _DB:
-    def __init__(self, kind: str, conn):
-        self.kind, self.conn = kind, conn
+    def __init__(self, kind: str, conn, ready: bool = False):
+        self.kind, self.conn, self.ready = kind, conn, ready
 
     def _sql(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.kind == "postgres" else sql
@@ -132,6 +196,35 @@ class _DB:
 
     def x(self, sql: str, params: tuple = ()) -> int:
         return self.conn.execute(self._sql(sql), params).rowcount
+
+    def has_column(self, table: str, column: str) -> bool:
+        if self.kind == "sqlite":
+            return any(r["name"] == column for r in self.q(f"PRAGMA table_info({table})"))
+        return self.one(
+            "SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = ? AND column_name = ?", (table, column)) is not None
+
+
+def _migrate(db: _DB) -> bool:
+    """Create the phase A tables and columns in a single transaction. On any failure: roll
+    everything back, log a clear error, and return False so the app keeps running on the old tables."""
+    conn = db.conn
+    try:
+        if db.kind == "sqlite":
+            conn.execute("BEGIN")  # sqlite3 runs DDL inside it, so a rollback undoes it all
+        for stmt in NEW_SCHEMA:
+            db.x(stmt)
+        for table, column, decl in NEW_COLUMNS:
+            if not db.has_column(table, column):
+                db.x(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        log.error("SkoDevTeam: the projects/ideas schema step FAILED and was rolled back. The app keeps "
+                  "running on the old tables; projects, ideas and the flat notebook are unavailable "
+                  "until this is fixed.", exc_info=True)
+        return False
 
 
 @contextmanager
@@ -159,7 +252,9 @@ def _db():
             for stmt in SCHEMA:
                 db.x(stmt)
             conn.commit()
+            _state[key] = _migrate(db)
             _initialized.add(key)
+        db.ready = _state.get(key, False)
         yield db
         conn.commit()
     except Exception:
@@ -172,6 +267,12 @@ def _db():
 def ensure_schema() -> None:
     with _db():
         pass
+
+
+def new_schema_ready() -> bool:
+    """True when the phase A tables exist (projects, ideas, flat notebook)."""
+    with _db() as db:
+        return db.ready
 
 
 # ---------- project ----------
@@ -223,18 +324,29 @@ def _proposal_out(row: dict) -> dict:
         "field": row["field"], "op": row["op"], "item": row["item"],
         "old": json.loads(row["old_value"]), "new": json.loads(row["new_value"]),
         "status": row["status"], "created_at": row["created_at"], "resolved_at": row["resolved_at"],
+        "project_id": row.get("project_id"), "kind": row.get("kind") or "field",
     }
 
 
-def create_proposal(p: dict, conversation_id: str | None = None, message_id: str | None = None) -> dict:
+def create_proposal(p: dict, conversation_id: str | None = None, message_id: str | None = None,
+                    project_id: str | None = None, kind: str = "field") -> dict:
+    """kind: 'field' (a project field change from Amara), 'promote' or 'tidy' (draft cards)."""
     pid = _new_id()
     with _db() as db:
-        db.x(
-            "INSERT INTO proposals (id, conversation_id, message_id, field, op, item, old_value, new_value, "
-            "status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
-            (pid, conversation_id, message_id, p["field"], p["op"], p.get("item"),
-             json.dumps(p["old"]), json.dumps(p["new"]), now()),
-        )
+        if db.ready:
+            db.x(
+                "INSERT INTO proposals (id, conversation_id, message_id, field, op, item, old_value, new_value, "
+                "status, created_at, project_id, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+                (pid, conversation_id, message_id, p["field"], p["op"], p.get("item"),
+                 json.dumps(p["old"]), json.dumps(p["new"]), now(), project_id, kind),
+            )
+        else:
+            db.x(
+                "INSERT INTO proposals (id, conversation_id, message_id, field, op, item, old_value, new_value, "
+                "status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                (pid, conversation_id, message_id, p["field"], p["op"], p.get("item"),
+                 json.dumps(p["old"]), json.dumps(p["new"]), now()),
+            )
         return _proposal_out(db.one("SELECT * FROM proposals WHERE id = ?", (pid,)))
 
 
@@ -244,8 +356,12 @@ def get_proposal(pid: str) -> dict | None:
         return _proposal_out(row) if row else None
 
 
-def list_proposals(status: str | None = None, message_ids: list[str] | None = None) -> list[dict]:
+def list_proposals(status: str | None = None, message_ids: list[str] | None = None,
+                   project_id: str | None = None) -> list[dict]:
     sql, params = "SELECT * FROM proposals WHERE 1 = 1", []
+    if project_id is not None:
+        sql += " AND project_id = ?"
+        params.append(project_id)
     if status:
         sql += " AND status = ?"
         params.append(status)
@@ -258,9 +374,10 @@ def list_proposals(status: str | None = None, message_ids: list[str] | None = No
         return [_proposal_out(r) for r in db.q(sql + " ORDER BY created_at", tuple(params))]
 
 
-def approve_proposal(pid: str, field: str, value, final_new) -> dict | None:
+def approve_proposal(pid: str, field: str, value, final_new, project_id: str | None = None) -> dict | None:
     """Mark a pending proposal approved and write the field, in one transaction.
 
+    project_id: the project (projects table) to write; None writes the legacy single project.
     Returns the updated project, or None if the proposal was no longer pending.
     """
     with _db() as db:
@@ -271,6 +388,8 @@ def approve_proposal(pid: str, field: str, value, final_new) -> dict | None:
         )
         if n != 1:
             return None
+        if project_id:
+            return _write_project_row(db, project_id, {field: value})
         return _write_project(db, {field: value})
 
 
@@ -283,11 +402,15 @@ def dismiss_proposal(pid: str) -> bool:
 
 
 # ---------- conversations ----------
-def create_conversation(title: str, mode: str) -> str:
+def create_conversation(title: str, mode: str, project_id: str | None = None) -> str:
     cid, ts = _new_id(), now()
     with _db() as db:
-        db.x("INSERT INTO conversations (id, title, last_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-             (cid, title, mode, ts, ts))
+        if db.ready:
+            db.x("INSERT INTO conversations (id, title, last_mode, created_at, updated_at, project_id) "
+                 "VALUES (?, ?, ?, ?, ?, ?)", (cid, title, mode, ts, ts, project_id))
+        else:
+            db.x("INSERT INTO conversations (id, title, last_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                 (cid, title, mode, ts, ts))
     return cid
 
 
@@ -318,6 +441,14 @@ def add_messages(cid: str, mode: str, messages: list[dict]) -> list[str]:
 
 def list_conversations(limit: int = 200) -> list[dict]:
     with _db() as db:
+        if db.ready:
+            return db.q(
+                "SELECT c.id, c.title, c.last_mode, c.created_at, c.updated_at, c.project_id, "
+                "(SELECT p.name FROM projects p WHERE p.id = c.project_id) AS project_name, "
+                "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
+                "FROM conversations c ORDER BY c.updated_at DESC LIMIT ?",
+                (limit,),
+            )
         return db.q(
             "SELECT c.id, c.title, c.last_mode, c.created_at, c.updated_at, "
             "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
@@ -337,6 +468,11 @@ def get_conversation(cid: str) -> dict | None:
     return conv | {"messages": msgs}
 
 
+def get_message(mid: str) -> dict | None:
+    with _db() as db:
+        return db.one("SELECT * FROM messages WHERE id = ?", (mid,))
+
+
 def delete_conversation(cid: str) -> bool:
     with _db() as db:
         db.x("DELETE FROM messages WHERE conversation_id = ?", (cid,))
@@ -351,10 +487,16 @@ def _entry_out(row: dict) -> dict:
 
 
 def add_notebook_entry(trigger: str, trends: list[dict], meta: dict | None = None) -> dict:
-    eid = _new_id()
+    eid, ts = _new_id(), now()
     with _db() as db:
         db.x("INSERT INTO notebook_entries (id, created_at, trigger, trends, meta) VALUES (?, ?, ?, ?, ?)",
-             (eid, now(), trigger, json.dumps(trends), json.dumps(meta or {})))
+             (eid, ts, trigger, json.dumps(trends), json.dumps(meta or {})))
+        if db.ready:  # new runs also go into the flat list (old entries are not copied)
+            for i, t in enumerate(trends):
+                db.x("INSERT INTO notebook_items (id, run_id, position, created_at, trigger, title, why, status, "
+                     "sources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (_new_id(), eid, i, ts, trigger, t["title"], t["why"], t["status"],
+                      json.dumps(t.get("sources") or [])))
         return _entry_out(db.one("SELECT * FROM notebook_entries WHERE id = ?", (eid,)))
 
 
@@ -370,3 +512,223 @@ def recent_entry_exists(trigger: str, hours: float) -> bool:
     with _db() as db:
         return db.one("SELECT id FROM notebook_entries WHERE trigger = ? AND created_at >= ?",
                       (trigger, since)) is not None
+
+
+# ---------- projects (phase A) ----------
+def _require_ready(db: _DB) -> None:
+    if not db.ready:
+        raise StorageUnavailable("Projects are unavailable: the database schema step failed (see the server log).")
+
+
+def _proj_out(row: dict | None) -> dict | None:
+    if not row:
+        return None
+    out = dict(row)
+    for f in _LIST_FIELDS:
+        out[f] = json.loads(out[f] or "[]")
+    return out
+
+
+def _project_row(db: _DB, pid: str) -> dict | None:
+    return _proj_out(db.one("SELECT * FROM projects WHERE id = ?", (pid,)))
+
+
+def _write_project_row(db: _DB, pid: str, values: dict) -> dict:
+    cols, params = [], []
+    for k, v in values.items():
+        if k in ("notes_compact",) or k in PROJECT_EDIT:
+            cols.append(f"{k} = ?")
+            params.append(json.dumps(v) if k in _LIST_FIELDS else v)
+    cols.append("updated_at = ?")
+    params += [now(), pid]
+    db.x(f"UPDATE projects SET {', '.join(cols)} WHERE id = ?", tuple(params))
+    return _project_row(db, pid)
+
+
+def create_project(values: dict) -> dict:
+    pid, ts = _new_id(), now()
+    v = {"name": "", "app_idea": "", "stage": None, "next_milestone": "", "deadlines": [], "key_decisions": [],
+         "notes_raw": ""} | {k: val for k, val in values.items() if k in PROJECT_EDIT}
+    with _db() as db:
+        _require_ready(db)
+        return _insert_project(db, pid, ts, v)
+
+
+def _insert_project(db: _DB, pid: str, ts: str, v: dict) -> dict:
+    db.x("INSERT INTO projects (id, name, app_idea, stage, next_milestone, deadlines, key_decisions, notes_raw, "
+         "notes_compact, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'active', ?, ?)",
+         (pid, v["name"], v["app_idea"], v["stage"], v["next_milestone"], json.dumps(v["deadlines"]),
+          json.dumps(v["key_decisions"]), v["notes_raw"], ts, ts))
+    return _project_row(db, pid)
+
+
+def get_project_by_id(pid: str) -> dict | None:
+    with _db() as db:
+        _require_ready(db)
+        return _project_row(db, pid)
+
+
+def list_projects(status: str = "active") -> list[dict]:
+    with _db() as db:
+        _require_ready(db)
+        rows = db.q("SELECT * FROM projects WHERE status = ? ORDER BY updated_at DESC", (status,))
+        return [_proj_out(r) for r in rows]
+
+
+def update_project(pid: str, values: dict) -> dict | None:
+    """Partial update of name, the project fields and notes_raw. None if the project doesn't exist."""
+    with _db() as db:
+        _require_ready(db)
+        if _project_row(db, pid) is None:
+            return None
+        return _write_project_row(db, pid, {k: v for k, v in values.items() if k in PROJECT_EDIT})
+
+
+def set_project_status(pid: str, status: str) -> dict | None:
+    if status not in ("active", "archived"):
+        raise ValueError(status)
+    with _db() as db:
+        _require_ready(db)
+        if _project_row(db, pid) is None:
+            return None
+        db.x("UPDATE projects SET status = ?, updated_at = ? WHERE id = ?", (status, now(), pid))
+        return _project_row(db, pid)
+
+
+def set_conversation_project(cid: str, pid: str | None) -> None:
+    with _db() as db:
+        _require_ready(db)
+        db.x("UPDATE conversations SET project_id = ? WHERE id = ?", (pid, cid))
+
+
+def list_notes_archive(pid: str) -> list[dict]:
+    with _db() as db:
+        _require_ready(db)
+        return db.q("SELECT id, kind, body, archived_at FROM notes_archive WHERE project_id = ? "
+                    "ORDER BY archived_at DESC", (pid,))
+
+
+def approve_tidy(proposal_id: str, pid: str, compact: str, deadlines: list[str], key_decisions: list[str],
+                 final_new) -> dict | None:
+    """Approve a tidy proposal: archive the raw text (and the old compact text), save the new compact
+    text, clear the raw box, and add the accepted deadlines/decisions. One transaction.
+    Returns the project, or None if the proposal was no longer pending."""
+    with _db() as db:
+        _require_ready(db)
+        n = db.x("UPDATE proposals SET status = 'approved', new_value = ?, resolved_at = ? "
+                 "WHERE id = ? AND status = 'pending'", (json.dumps(final_new), now(), proposal_id))
+        if n != 1:
+            return None
+        cur = _project_row(db, pid)
+        ts = now()
+        if cur["notes_raw"].strip():
+            db.x("INSERT INTO notes_archive (id, project_id, kind, body, archived_at) VALUES (?, ?, 'raw', ?, ?)",
+                 (_new_id(), pid, cur["notes_raw"], ts))
+        if cur["notes_compact"].strip():
+            db.x("INSERT INTO notes_archive (id, project_id, kind, body, archived_at) VALUES (?, ?, 'compact', ?, ?)",
+                 (_new_id(), pid, cur["notes_compact"], ts))
+        return _write_project_row(db, pid, {"notes_compact": compact, "notes_raw": "",
+                                            "deadlines": deadlines, "key_decisions": key_decisions})
+
+
+def approve_promote(proposal_id: str, draft: dict, final_new, conversation_id: str | None,
+                    idea_id: str | None) -> dict | None:
+    """Approve a promote proposal: create the project, attach the chat, mark the idea promoted."""
+    with _db() as db:
+        _require_ready(db)
+        n = db.x("UPDATE proposals SET status = 'approved', new_value = ?, resolved_at = ? "
+                 "WHERE id = ? AND status = 'pending'", (json.dumps(final_new), now(), proposal_id))
+        if n != 1:
+            return None
+        project = _insert_project(db, _new_id(), now(), {
+            "name": draft["name"], "app_idea": draft["app_idea"], "stage": draft["stage"],
+            "next_milestone": draft["next_milestone"], "deadlines": draft["deadlines"],
+            "key_decisions": draft["key_decisions"], "notes_raw": ""})
+        if conversation_id:
+            db.x("UPDATE conversations SET project_id = ? WHERE id = ?", (project["id"], conversation_id))
+        if idea_id:
+            db.x("UPDATE ideas SET status = 'promoted' WHERE id = ?", (idea_id,))
+        return project
+
+
+# ---------- ideas shelf ----------
+def add_idea(title: str, summary: str, source: str, source_ref: str | None = None) -> dict:
+    iid = _new_id()
+    with _db() as db:
+        _require_ready(db)
+        db.x("INSERT INTO ideas (id, title, summary, source, source_ref, created_at, status) "
+             "VALUES (?, ?, ?, ?, ?, ?, 'open')", (iid, title, summary, source, source_ref, now()))
+        return db.one("SELECT * FROM ideas WHERE id = ?", (iid,))
+
+
+def get_idea(iid: str) -> dict | None:
+    with _db() as db:
+        _require_ready(db)
+        return db.one("SELECT * FROM ideas WHERE id = ?", (iid,))
+
+
+def idea_by_source_ref(source: str, ref: str) -> dict | None:
+    with _db() as db:
+        _require_ready(db)
+        return db.one("SELECT * FROM ideas WHERE source = ? AND source_ref = ? AND status != 'dropped'",
+                      (source, ref))
+
+
+def list_ideas(include_dropped: bool = False) -> list[dict]:
+    with _db() as db:
+        _require_ready(db)
+        where = "" if include_dropped else " WHERE status != 'dropped'"
+        return db.q(f"SELECT * FROM ideas{where} ORDER BY created_at DESC")
+
+
+def update_idea(iid: str, values: dict) -> dict | None:
+    allowed = {k: v for k, v in values.items() if k in ("title", "summary", "status")}
+    if allowed.get("status") not in (None,) + IDEA_STATUSES:
+        raise ValueError("Unknown status")
+    with _db() as db:
+        _require_ready(db)
+        if db.one("SELECT id FROM ideas WHERE id = ?", (iid,)) is None:
+            return None
+        if allowed:
+            db.x(f"UPDATE ideas SET {', '.join(f'{k} = ?' for k in allowed)} WHERE id = ?",
+                 tuple(allowed.values()) + (iid,))
+        return db.one("SELECT * FROM ideas WHERE id = ?", (iid,))
+
+
+def search_ideas(keywords: list[str]) -> list[dict]:
+    """Plain database search (no AI): open and promoted ideas whose title or summary contains any
+    keyword (case-insensitive). Each row gets 'hits': keywords found in the title (x2) or summary."""
+    kws = [k.lower() for k in keywords if k]
+    if not kws:
+        return []
+    clause = " OR ".join("(LOWER(title) LIKE ? OR LOWER(summary) LIKE ?)" for _ in kws)
+    params = tuple(x for k in kws for x in (f"%{k}%", f"%{k}%"))
+    with _db() as db:
+        _require_ready(db)
+        rows = db.q(f"SELECT * FROM ideas WHERE status != 'dropped' AND ({clause})", params)
+    for r in rows:
+        t, sm = r["title"].lower(), r["summary"].lower()
+        r["matched"] = sum(1 for k in kws if k in t or k in sm)
+        r["score"] = sum(2 * (k in t) + (k in sm) for k in kws)
+    rows.sort(key=lambda r: (-r["score"], r["created_at"]))
+    return rows
+
+
+# ---------- notebook items (flat list) ----------
+def list_notebook_items(limit: int = 100) -> list[dict]:
+    """Individual trend items, newest first (a run's items stay in their original order)."""
+    with _db() as db:
+        _require_ready(db)
+        rows = db.q("SELECT * FROM notebook_items ORDER BY created_at DESC, position ASC LIMIT ?", (limit,))
+    for r in rows:
+        r["sources"] = json.loads(r["sources"] or "[]")
+    return rows
+
+
+def get_notebook_item(item_id: str) -> dict | None:
+    with _db() as db:
+        _require_ready(db)
+        r = db.one("SELECT * FROM notebook_items WHERE id = ?", (item_id,))
+    if r:
+        r["sources"] = json.loads(r["sources"] or "[]")
+    return r

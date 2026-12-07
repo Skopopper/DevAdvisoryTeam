@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ideas · SkoDevTeam</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true">◆</span> SkoDevTeam</div>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary">Enter</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="SkoDevTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">SkoDevTeam</span><span class="brand-short">SDT</span></a>
+    <nav class="nav">
+      <a href="./">Chat</a>
+      <a href="project.html">Project</a>
+      <a href="ideas.html" aria-current="page">Ideas</a>
+      <a href="notebook.html">Notebook</a>
+      <a href="resources.html">Resources</a>
+      <button class="btn btn-ghost js-lock" type="button">Lock</button>
+    </nav>
+  </header>
+
+  <main class="page page-narrow">
+    <h1>Ideas shelf</h1>
+    <p class="muted">Ideas you saved from Jonas's Notebook or from a chat. The shelf is never sent to the team on its own. Type <em>revisit</em> and an idea's name in the chat to bring just that one to Amara, or promote it to a project here.</p>
+    <p id="ideas-msg" class="error" role="alert"></p>
+    <div id="ideas-list" class="entries"></div>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="ideas.js"></script>
+</body>
+</html>

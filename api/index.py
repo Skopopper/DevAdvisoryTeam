@@ -17,11 +17,19 @@ Routes (all under /api):
   GET    /api/conversations                                              -> saved chats, newest first
   GET    /api/conversations/{id}                                         -> one chat with messages + proposals
   DELETE /api/conversations/{id}
-  GET    /api/project                                                    -> project file + pending proposals
-  PUT    /api/project                  {app_idea?, stage?, ...}          -> saved project
-  POST   /api/proposals/{id}/approve   {value?}  (value = edited value)  -> project
+  GET    /api/projects                                                   -> active + archived projects
+  POST   /api/projects                 {name, app_idea?, ...}            -> new project
+  GET    /api/projects/{id}                                              -> project + pending cards
+  PUT    /api/projects/{id}            {name?, app_idea?, notes_raw?...} -> saved project
+  POST   /api/projects/{id}/archive | /restore                           (no delete in this version)
+  POST   /api/projects/{id}/notes/tidy                                   -> tidy card (Amara, 1 AI call)
+  GET    /api/projects/{id}/notes/archive                                -> archived raw/old compact notes
+  POST   /api/promote                  {conversation_id | idea_id}       -> promote card (Amara, 1 AI call)
+  POST   /api/proposals/{id}/approve   {value?}  (value = edited card)   -> project (field, promote or tidy card)
   POST   /api/proposals/{id}/dismiss
-  GET    /api/notebook                                                   -> Jonas's entries, newest first
+  GET    /api/ideas | POST /api/ideas | PUT /api/ideas/{id}              -> the ideas shelf
+  POST   /api/ideas/from-notebook/{item_id} | /api/ideas/from-message/{message_id}
+  GET    /api/notebook                                                   -> Jonas's items, one per trend, newest first
   POST   /api/notebook/run                                               -> new entry (manual run)
   GET    /api/cron/jonas               (Vercel cron, Bearer CRON_SECRET)  -> new entry (scheduled run)
 Locally (not on Vercel) it also serves public/ so `uvicorn api.index:app` is all you need.
@@ -41,7 +49,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from advisor import memory, notebook, storage  # noqa: E402
+from advisor import drafts, ideas, memory, notebook, storage  # noqa: E402
 from advisor.agents import DIRECT, load_agent, public_roster  # noqa: E402
 from advisor.claude_client import ask  # noqa: E402
 from advisor.nlp import analyze  # noqa: E402
@@ -99,6 +107,34 @@ def _require_storage() -> None:
         raise HTTPException(503, "No database is connected. Set DATABASE_URL (Neon) in Vercel.")
 
 
+def _projects_ready() -> bool:
+    if not storage.available():
+        return False
+    try:
+        return storage.new_schema_ready()
+    except Exception:
+        log.exception("could not check the database schema")
+        return False
+
+
+def _require_projects() -> None:
+    """Projects, ideas and the flat notebook need the phase A tables."""
+    _require_storage()
+    if not storage.new_schema_ready():
+        raise HTTPException(503, "Projects and ideas are unavailable: the database update failed. "
+                                 "Chat still works; see the server log.")
+
+
+def _active_project(pid: str) -> dict:
+    _require_projects()
+    p = storage.get_project_by_id(pid)
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    if p["status"] != "active":
+        raise HTTPException(409, "This project is archived. Restore it first.")
+    return p
+
+
 # ---------- request models ----------
 class LoginIn(BaseModel):
     password: str = Field(max_length=200)
@@ -118,9 +154,13 @@ class ChatIn(AnalyzeIn):
     mode: str = "auto"  # "auto" | "team" | "orchestrator" | an advisor id (incl. the trend scout)
     history: list[Turn] = Field(default_factory=list)
     conversation_id: str | None = Field(default=None, max_length=64)
+    project_id: str | None = Field(default=None, max_length=64)  # None = brainstorm (no project file)
+    idea_id: str | None = Field(default=None, max_length=64)     # chosen after a "revisit" lookup
 
 
 class ProjectIn(BaseModel):
+    name: str | None = None
+    notes_raw: str | None = None
     app_idea: str | None = None
     stage: int | None = None
     next_milestone: str | None = None
@@ -129,7 +169,18 @@ class ProjectIn(BaseModel):
 
 
 class ApproveIn(BaseModel):
-    value: Any = None  # edited value (list fields: the edited item)
+    value: Any = None  # edited value (list fields: the edited item; promote/tidy cards: the edited object)
+
+
+class PromoteIn(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=64)
+    idea_id: str | None = Field(default=None, max_length=64)
+
+
+class IdeaIn(BaseModel):
+    title: str | None = Field(default=None, max_length=120)
+    summary: str | None = Field(default=None, max_length=2000)
+    status: str | None = None
 
 
 # ---------- helpers ----------
@@ -141,12 +192,12 @@ def _render_history(history: list[Turn]) -> str:
     return "\n\n".join(lines)
 
 
-def _user_content(message: str, history: list[Turn], analysis: dict, project_block: str = "") -> str:
+def _user_content(message: str, history: list[Turn], analysis: dict, extra_blocks: str = "") -> str:
     s = analysis["nltk"]["sentiment"]
     ents = ", ".join(f'{e["text"]} ({e["label"]})' for e in analysis["spacy"]["entities"]) or "none"
     parts = []
-    if project_block:
-        parts.append(project_block)
+    if extra_blocks:
+        parts.append(extra_blocks)
     if history:
         parts.append(f"<conversation_so_far>\n{_render_history(history)}\n</conversation_so_far>")
     parts.append(
@@ -176,14 +227,61 @@ def _display_content(res: dict) -> str:
     return (res.get("text") or "") + (f"\n\n**Sources**\n{sources}" if sources else "")
 
 
-def _load_project() -> dict | None:
-    if not storage.available():
+def _chat_project(project_id: str | None) -> dict | None:
+    """The active project for this chat, or None (brainstorm). Only Amara ever sees it."""
+    if not project_id or not storage.available():
         return None
     try:
-        return storage.get_project()
-    except Exception:  # database down: answer without the project file
+        if not storage.new_schema_ready():
+            return None
+        p = storage.get_project_by_id(project_id)
+    except Exception:  # database down: answer without a project file
         log.exception("could not load project")
         return None
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    if p["status"] != "active":
+        raise HTTPException(409, "This project is archived. Restore it, or switch to Brainstorm.")
+    return p
+
+
+def _revisit(body: "ChatIn") -> tuple[dict | None, list[dict]]:
+    """(idea to attach, ambiguous matches). A plain database search; no AI call."""
+    if not _projects_ready():
+        return None, []
+    try:
+        if body.idea_id:
+            idea = storage.get_idea(body.idea_id)
+            return (idea if idea and idea["status"] != "dropped" else None), []
+        if not ideas.wants_revisit(body.message):
+            return None, []
+        found = ideas.find_matches(body.message)
+    except Exception:
+        log.exception("idea lookup failed")
+        return None, []
+    return (found[0], []) if len(found) == 1 else (None, found)
+
+
+def _brainstorm_reply(body: "ChatIn", analysis: dict) -> dict:
+    """Jonas checks in with his newest saved items. No web search and no AI call."""
+    items = []
+    if _projects_ready():
+        try:
+            items = storage.list_notebook_items(ideas.CHECKIN_ITEMS)
+        except Exception:
+            log.exception("could not load notebook items")
+    jonas = load_agent("trend-scout")
+    text = ideas.checkin_text(items)
+    return {"mode": body.mode, "analysis": analysis, "brainstorm": True, "merged": None,
+            "routing": [{"id": jonas["id"], "score": None,
+                         "reason": "brainstorm check-in: his saved notebook, no web search"}],
+            "answers": [{"id": jonas["id"], "display_name": jonas["display_name"], "text": text, "content": text,
+                         "stop_reason": "end_turn"}],
+            "conversation_id": None, "saved": False}
+
+
+def _public_proposal(p: dict) -> dict:
+    return memory.public(p) if p["kind"] == "field" else drafts.public(p)
 
 
 def _strip_updates(res: dict) -> list[dict]:
@@ -204,7 +302,7 @@ def _save_chat(body: ChatIn, answers: list[dict], merged: dict | None, reasons: 
     """Save the user message and the answers; create proposals from Amara's updates."""
     cid = body.conversation_id
     if not cid or not storage.conversation_exists(cid):
-        cid = storage.create_conversation(_title(body.message), body.mode)
+        cid = storage.create_conversation(_title(body.message), body.mode, project["id"] if project else None)
 
     def as_msg(a: dict) -> dict:
         return {"role": "assistant", "agent_id": a["id"], "speaker": a["display_name"], "content": a["content"],
@@ -223,12 +321,14 @@ def _save_chat(body: ChatIn, answers: list[dict], merged: dict | None, reasons: 
                 msgs.append(as_msg(a))
                 owners.append(a)
     ids = storage.add_messages(cid, body.mode, msgs)
+    for mid, owner in zip(ids[1:], owners):
+        owner["message_id"] = mid
 
     proposals = []
     if amara is not None and raw_updates and project is not None:
         msg_id = next((mid for mid, o in zip(ids[1:], owners) if o is amara), None)
         for p in memory.proposals_from(raw_updates, project):
-            proposals.append(memory.public(storage.create_proposal(p, cid, msg_id)))
+            proposals.append(memory.public(storage.create_proposal(p, cid, msg_id, project["id"])))
     return cid, proposals
 
 
@@ -242,7 +342,8 @@ def login(body: LoginIn) -> Response:
 
 @app.get("/api/experts", dependencies=[Depends(require_password)])
 def experts() -> dict:
-    return {"experts": public_roster(), "max_experts": MAX_EXPERTS, "storage": storage.available()}
+    return {"experts": public_roster(), "max_experts": MAX_EXPERTS, "storage": storage.available(),
+            "projects": _projects_ready()}
 
 
 @app.post("/api/analyze", dependencies=[Depends(require_password)])
@@ -254,15 +355,25 @@ def analyze_route(body: AnalyzeIn) -> dict:
 @app.post("/api/chat", dependencies=[Depends(require_password)])
 async def chat(body: ChatIn) -> dict:
     analysis = analyze(body.message)
+    if ideas.is_brainstorm(body.message):
+        return _brainstorm_reply(body, analysis)
+    project = _chat_project(body.project_id)  # None = brainstorm: no project file goes to anyone
+    idea, choices = _revisit(body)
+    if choices:  # several shelf ideas match: ask which, no AI call
+        return {"needs_choice": {"message": "Which idea do you want to revisit?",
+                                 "options": [{"id": c["id"], "title": c["title"], "summary": c["summary"][:160]}
+                                             for c in choices[:6]]}}
     routing = _routing_for(body.mode, analysis)
+    if idea is not None and body.mode == "auto":
+        routing = [{"id": ORCH, "score": None, "reason": "you asked to revisit a saved idea"}]
     content = _user_content(body.message, body.history, analysis)
 
     agents = [load_agent(r["id"]) for r in routing]
     will_merge = body.mode == "team" and len(agents) >= 2
-    project = _load_project() if will_merge or any(a["id"] == ORCH for a in agents) else None
-    # Only Amara sees the project file.
-    amara_content = _user_content(body.message, body.history, analysis,
-                                  memory.project_block(project) if project is not None else "")
+    # Only Amara sees the active project's file (with its compact notes) and a revisited idea.
+    blocks = "\n\n".join(b for b in (memory.project_block(project) if project is not None else "",
+                                      ideas.idea_block(idea) if idea is not None else "") if b)
+    amara_content = _user_content(body.message, body.history, analysis, blocks)
 
     def content_for(agent: dict) -> str:
         if will_merge:
@@ -334,7 +445,8 @@ def conversation(cid: str) -> dict:
         raise HTTPException(404, "Chat not found")
     by_msg: dict[str, list] = {}
     for p in storage.list_proposals(message_ids=[m["id"] for m in conv["messages"]]):
-        by_msg.setdefault(p["message_id"], []).append(memory.public(p))
+        if p["kind"] == "field":
+            by_msg.setdefault(p["message_id"], []).append(memory.public(p))
     for m in conv["messages"]:
         m["proposals"] = by_msg.get(m["id"], [])
     return conv
@@ -348,22 +460,148 @@ def delete_conversation(cid: str) -> Response:
     return Response(status_code=204)
 
 
-# ---------- project memory ----------
-@app.get("/api/project", dependencies=[Depends(require_password)])
-def project() -> dict:
-    _require_storage()
-    return {"project": storage.get_project(), "stages": memory.STAGES,
-            "pending": [memory.public(p) for p in storage.list_proposals(status="pending")]}
+# ---------- projects ----------
+def _view(p: dict) -> dict:
+    raw = p["notes_raw"]
+    return p | {"notes_chars": len(raw), "tidy_suggested": len(raw) >= memory.NOTES_TIDY_SUGGEST_AT,
+                "compact_max": memory.NOTES_COMPACT_MAX}
 
 
-@app.put("/api/project", dependencies=[Depends(require_password)])
-def update_project(body: ProjectIn) -> dict:
-    _require_storage()
+def _detail(p: dict) -> dict:
+    pending = [_public_proposal(x) for x in storage.list_proposals(status="pending", project_id=p["id"])]
+    return {"project": _view(p), "stages": memory.STAGES, "pending": pending}
+
+
+@app.get("/api/projects", dependencies=[Depends(require_password)])
+def projects() -> dict:
+    _require_projects()
+    return {"projects": [_view(p) for p in storage.list_projects("active")],
+            "archived": [_view(p) for p in storage.list_projects("archived")], "stages": memory.STAGES}
+
+
+@app.post("/api/projects", dependencies=[Depends(require_password)], status_code=201)
+def create_project(body: ProjectIn) -> dict:
+    _require_projects()
     try:
         values = memory.clean_project(body.model_dump(exclude_unset=True))
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
-    return {"project": storage.save_project(values)}
+    if "name" not in values:
+        raise HTTPException(422, "The project needs a name.")
+    return _detail(storage.create_project(values))
+
+
+@app.get("/api/projects/{pid}", dependencies=[Depends(require_password)])
+def project(pid: str) -> dict:
+    _require_projects()
+    p = storage.get_project_by_id(pid)
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    return _detail(p)
+
+
+@app.put("/api/projects/{pid}", dependencies=[Depends(require_password)])
+def update_project(pid: str, body: ProjectIn) -> dict:
+    _active_project(pid)
+    try:
+        values = memory.clean_project(body.model_dump(exclude_unset=True))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"project": _view(storage.update_project(pid, values))}
+
+
+@app.post("/api/projects/{pid}/archive", dependencies=[Depends(require_password)])
+def archive_project(pid: str) -> dict:
+    _require_projects()
+    p = storage.set_project_status(pid, "archived")
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    return {"project": _view(p)}
+
+
+@app.post("/api/projects/{pid}/restore", dependencies=[Depends(require_password)])
+def restore_project(pid: str) -> dict:
+    _require_projects()
+    p = storage.set_project_status(pid, "active")
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    return {"project": _view(p)}
+
+
+@app.get("/api/projects/{pid}/notes/archive", dependencies=[Depends(require_password)])
+def notes_archive(pid: str) -> dict:
+    _require_projects()
+    if storage.get_project_by_id(pid) is None:
+        raise HTTPException(404, "Project not found")
+    return {"archive": storage.list_notes_archive(pid)}
+
+
+@app.post("/api/projects/{pid}/notes/tidy", dependencies=[Depends(require_password)])
+async def tidy_notes(pid: str) -> dict:
+    p = _active_project(pid)
+    if not p["notes_raw"].strip():
+        raise HTTPException(422, "There are no raw notes to tidy.")
+    try:
+        draft = await drafts.tidy_notes(p)
+    except drafts.DraftError as e:
+        raise HTTPException(502, str(e)) from None
+    prop = storage.create_proposal({"field": "notes_compact", "op": "set", "item": drafts.notes_hash(p["notes_raw"]),
+                                    "old": p["notes_compact"], "new": draft}, project_id=pid, kind="tidy")
+    return {"proposal": drafts.public(prop)}
+
+
+@app.post("/api/promote", dependencies=[Depends(require_password)])
+async def promote(body: PromoteIn) -> dict:
+    _require_projects()
+    if bool(body.conversation_id) == bool(body.idea_id):
+        raise HTTPException(422, "Give a conversation_id or an idea_id.")
+    cid = None
+    if body.conversation_id:
+        conv = storage.get_conversation(body.conversation_id)
+        if conv is None:
+            raise HTTPException(404, "Chat not found")
+        kind, ref, text, cid = "conversation", f"conversation:{conv['id']}", drafts.transcript(conv["messages"]), conv["id"]
+    else:
+        idea = storage.get_idea(body.idea_id)
+        if idea is None:
+            raise HTTPException(404, "Idea not found")
+        kind, ref, text = "idea", f"idea:{idea['id']}", f"{idea['title']}\n{idea['summary']}"
+    try:
+        draft = await drafts.draft_project(kind, text)
+    except drafts.DraftError as e:
+        raise HTTPException(502, str(e)) from None
+    prop = storage.create_proposal({"field": "promote", "op": "set", "item": ref, "old": None, "new": draft},
+                                   conversation_id=cid, kind="promote")
+    return {"proposal": drafts.public(prop)}
+
+
+# ---------- approving and dismissing cards ----------
+def _approve_promote(p: dict, edited) -> dict:
+    try:
+        draft = drafts.clean_draft(edited if edited is not None else p["new"])
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    kind, _, ref = (p["item"] or "").partition(":")
+    project = storage.approve_promote(p["id"], draft, draft, ref if kind == "conversation" else None,
+                                      ref if kind == "idea" else None)
+    if project is None:
+        raise HTTPException(409, "This proposal was already resolved.")
+    return {"project": _view(project), "proposal": drafts.public(storage.get_proposal(p["id"]))}
+
+
+def _approve_tidy(p: dict, edited) -> dict:
+    project = _active_project(p["project_id"])
+    if drafts.notes_hash(project["notes_raw"]) != p["item"]:
+        raise HTTPException(409, "The notes changed since this was drafted. Dismiss it and tidy again.")
+    try:
+        tidy = drafts.clean_tidy(edited if edited is not None else p["new"], project, capped=edited is None)
+        deadlines, decisions = drafts.merged_lists(project, tidy)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    updated = storage.approve_tidy(p["id"], project["id"], tidy["compact"], deadlines, decisions, tidy)
+    if updated is None:
+        raise HTTPException(409, "This proposal was already resolved.")
+    return {"project": _view(updated), "proposal": drafts.public(storage.get_proposal(p["id"]))}
 
 
 @app.post("/api/proposals/{pid}/approve", dependencies=[Depends(require_password)])
@@ -374,16 +612,23 @@ def approve(pid: str, body: ApproveIn | None = None) -> dict:
         raise HTTPException(404, "Proposal not found")
     if p["status"] != "pending":
         raise HTTPException(409, f"This proposal was already {p['status']}.")
+    edited = body.value if body else None
+    if p["kind"] == "promote":
+        return _approve_promote(p, edited)
+    if p["kind"] == "tidy":
+        return _approve_tidy(p, edited)
+    project = _active_project(p["project_id"]) if p["project_id"] else storage.get_project()
     try:
-        value, final_new = memory.resolve(p, storage.get_project(), body.value if body else None)
+        value, final_new = memory.resolve(p, project, edited)
     except memory.StaleProposal as e:
         raise HTTPException(409, str(e)) from None
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
-    updated = storage.approve_proposal(pid, p["field"], value, final_new)
+    updated = storage.approve_proposal(pid, p["field"], value, final_new, p["project_id"])
     if updated is None:
         raise HTTPException(409, "This proposal was already resolved.")
-    return {"project": updated, "proposal": memory.public(storage.get_proposal(pid))}
+    return {"project": _view(updated) if p["project_id"] else updated,
+            "proposal": memory.public(storage.get_proposal(pid))}
 
 
 @app.post("/api/proposals/{pid}/dismiss", dependencies=[Depends(require_password)])
@@ -394,14 +639,80 @@ def dismiss(pid: str) -> dict:
         raise HTTPException(404, "Proposal not found")
     if not storage.dismiss_proposal(pid):
         raise HTTPException(409, f"This proposal was already {p['status']}.")
-    return {"proposal": memory.public(storage.get_proposal(pid))}
+    return {"proposal": _public_proposal(storage.get_proposal(pid))}
+
+
+# ---------- ideas shelf ----------
+def _idea_title(text: str) -> str:
+    first = next((ln for ln in text.splitlines() if ln.strip()), "")
+    first = first.strip().lstrip("#*>-• ").replace("**", "").strip()
+    return first if len(first) <= 80 else first[:77].rstrip() + "…"
+
+
+@app.get("/api/ideas", dependencies=[Depends(require_password)])
+def list_ideas() -> dict:
+    _require_projects()
+    return {"ideas": storage.list_ideas()}
+
+
+@app.post("/api/ideas", dependencies=[Depends(require_password)], status_code=201)
+def create_idea(body: IdeaIn) -> dict:
+    _require_projects()
+    title = " ".join((body.title or "").split())
+    if not title:
+        raise HTTPException(422, "The idea needs a title.")
+    return {"idea": storage.add_idea(title[:120], (body.summary or "").strip(), "chat")}
+
+
+@app.put("/api/ideas/{iid}", dependencies=[Depends(require_password)])
+def update_idea(iid: str, body: IdeaIn) -> dict:
+    _require_projects()
+    values = {k: (" ".join(v.split()) if k == "title" else v) for k, v in body.model_dump(exclude_unset=True).items()
+              if v is not None}
+    if "title" in values and not values["title"]:
+        raise HTTPException(422, "The idea needs a title.")
+    try:
+        idea = storage.update_idea(iid, values)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    if idea is None:
+        raise HTTPException(404, "Idea not found")
+    return {"idea": idea}
+
+
+@app.post("/api/ideas/from-notebook/{item_id}", dependencies=[Depends(require_password)])
+def idea_from_notebook(item_id: str) -> dict:
+    _require_projects()
+    item = storage.get_notebook_item(item_id)
+    if item is None:
+        raise HTTPException(404, "Notebook item not found")
+    existing = storage.idea_by_source_ref("jonas", item_id)
+    if existing:
+        return {"idea": existing, "existing": True}
+    links = "\n".join(item["sources"])
+    summary = item["why"] + (f"\nSources:\n{links}" if links else "")
+    return {"idea": storage.add_idea(item["title"], summary, "jonas", item_id), "existing": False}
+
+
+@app.post("/api/ideas/from-message/{message_id}", dependencies=[Depends(require_password)])
+def idea_from_message(message_id: str, body: IdeaIn | None = None) -> dict:
+    _require_projects()
+    msg = storage.get_message(message_id)
+    if msg is None:
+        raise HTTPException(404, "Message not found")
+    existing = storage.idea_by_source_ref("chat", message_id)
+    if existing:
+        return {"idea": existing, "existing": True}
+    title = " ".join(((body.title if body else None) or _idea_title(msg["content"]) or "Saved idea").split())
+    return {"idea": storage.add_idea(title[:120], msg["content"].strip()[:2000], "chat", message_id),
+            "existing": False}
 
 
 # ---------- Jonas's Notebook ----------
 @app.get("/api/notebook", dependencies=[Depends(require_password)])
-def notebook_entries() -> dict:
-    _require_storage()
-    return {"entries": storage.list_notebook_entries()}
+def notebook_items() -> dict:
+    _require_projects()
+    return {"items": storage.list_notebook_items()}
 
 
 async def _run_jonas(trigger: str) -> dict:

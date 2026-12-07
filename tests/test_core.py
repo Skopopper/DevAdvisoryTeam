@@ -319,7 +319,7 @@ def test_guest_key_is_ignored(monkeypatch):
     c = _gate_client(monkeypatch, guest="test-guest-key")
     assert _login(c, "test-guest-key") == 401
     h = {"X-App-Password": "test-guest-key"}
-    for path in ("/api/experts", "/api/project", "/api/notebook", "/api/conversations"):
+    for path in ("/api/experts", "/api/projects", "/api/notebook", "/api/conversations"):
         assert c.get(path, headers=h).status_code == 401, path
     assert c.post("/api/chat", headers=h, json={"message": "hi"}).status_code == 401
 

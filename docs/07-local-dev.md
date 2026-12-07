@@ -56,17 +56,25 @@ Leave `DATABASE_URL` empty locally: the app then uses a SQLite file in `.data/` 
 | `POST /api/login` | `{password}` | 204, or 401 |
 | `GET /api/experts` | – | display names and personas from `.claude/agents/` |
 | `POST /api/analyze` | `{message}` | NLTK + spaCy analysis and routing (no Claude call) |
-| `POST /api/chat` | `{message, mode: "auto" \| "team" \| "orchestrator" \| <advisor id>, history: [last 6 {role, content, speaker}], conversation_id?}` | analysis, routing, `answers[]` (each with `content`; the trend scout's adds `sources[]`; Amara's adds `proposals[]`), `merged` (team mode), `conversation_id`, `saved` |
+| `POST /api/chat` | `{message, mode: "auto" \| "team" \| "orchestrator" \| <advisor id>, history: [last 6 {role, content, speaker}], conversation_id?, project_id?, idea_id?}` (no `project_id` = brainstorm; the message `brainstorm` returns Jonas's 3 newest saved items with no AI call; `revisit …` with several matches returns `needs_choice`) | analysis, routing, `answers[]` (each with `content`; the trend scout's adds `sources[]`; Amara's adds `proposals[]`), `merged` (team mode), `conversation_id`, `saved` |
 | `GET /api/resources` | – | sections and links from `docs/resources.md` |
 | `GET /api/conversations` | – | saved chats, newest first |
 | `GET /api/conversations/{id}` | – | one chat: messages (with mode, timestamps) and their proposals |
 | `DELETE /api/conversations/{id}` | – | 204 |
-| `GET /api/project` | – | project file, stage names, pending proposals |
-| `PUT /api/project` | any of `{app_idea, stage, next_milestone, deadlines[], key_decisions[]}` | saved project |
-| `POST /api/proposals/{id}/approve` | optional `{value}` (the edited value) | updated project; 409 if the field changed since |
+| `GET /api/projects` | – | active and archived projects, stage names |
+| `POST /api/projects` | `{name, app_idea?, stage?, …}` | new project |
+| `GET /api/projects/{id}` | – | the project and its pending cards |
+| `PUT /api/projects/{id}` | any of `{name, app_idea, stage, next_milestone, deadlines[], key_decisions[], notes_raw}` | saved project (409 if archived) |
+| `POST /api/projects/{id}/archive`, `/restore` | – | the project. There is no delete route in this version |
+| `POST /api/projects/{id}/notes/tidy` | – | a tidy card (1 Amara call); nothing is saved until approved |
+| `GET /api/projects/{id}/notes/archive` | – | archived raw notes and earlier organized versions |
+| `POST /api/promote` | `{conversation_id}` or `{idea_id}` | a draft-project card (1 Amara call); nothing is created until approved |
+| `POST /api/proposals/{id}/approve` | optional `{value}` (the edited value or card) | updated project, or the new project for a promote card; 409 if stale |
 | `POST /api/proposals/{id}/dismiss` | – | the dismissed proposal |
-| `GET /api/notebook` | – | Jonas's entries, newest first |
-| `POST /api/notebook/run` | – | new entry (Run Now; about a minute, up to 3 web searches) |
+| `GET /api/ideas`, `POST /api/ideas`, `PUT /api/ideas/{id}` | `{title, summary, status}` | the ideas shelf (status `dropped` removes an idea from it) |
+| `POST /api/ideas/from-notebook/{item_id}`, `/from-message/{message_id}` | – | the saved idea (saved once per source) |
+| `GET /api/notebook` | – | Jonas's items, one per trend, newest first |
+| `POST /api/notebook/run` | – | new entry (Fresh run; about a minute, up to 3 web searches) |
 | `GET /api/cron/jonas` | header `Authorization: Bearer <CRON_SECRET>` | new entry (scheduled run), or `{skipped}` |
 
 All routes except `/api/login` and the cron route need the `X-App-Password` header (`APP_PASSWORD`; owner only). The browser still sends the last 6 messages with each request, so advisors see the same context as before. When a database is available, each chat is also saved (messages, mode, timestamps) so it can be reopened and continued on any device; without one the chat lives only in the tab (`sessionStorage`).

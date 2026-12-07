@@ -146,6 +146,11 @@ def test_resolve_is_stale_safe_and_supports_edits():
         memory.resolve(memory.make_proposal({"field": "stage", "value": 3}, PROJECT), PROJECT, edited=12)
 
 
+def mkproject(**kw):
+    """A project in the database (phase A). Returns its dict."""
+    return storage.create_project({"name": "Dog walker"} | kw)
+
+
 # ---------- memory through the API ----------
 AMARA_REPLY = ('You finished validation, so you are in Design now.\n<project_update>\n'
                '[{"field": "stage", "value": 2}, {"field": "deadlines", "op": "add", "item": "Designs done by 2027-01-10"}]\n'
@@ -153,10 +158,11 @@ AMARA_REPLY = ('You finished validation, so you are in Design now.\n<project_upd
 
 
 def test_amara_gets_project_file_and_proposes_without_saving(client, monkeypatch):
-    storage.save_project({"app_idea": "Dog-walking marketplace", "stage": 1})
+    proj = mkproject(app_idea="Dog-walking marketplace", stage=1)
     calls = []
     fake_ask(monkeypatch, AMARA_REPLY, calls)
-    r = client.post("/api/chat", headers=PW, json={"message": "I validated my idea. What's next?", "mode": "auto"})
+    r = client.post("/api/chat", headers=PW, json={"message": "I validated my idea. What's next?", "mode": "auto",
+                                                   "project_id": proj["id"]})
     body = r.json()
     assert r.status_code == 200 and [a["id"] for a in body["answers"]] == ["orchestrator"]
     assert "<project_file" in calls[0]["content"] and "Dog-walking marketplace" in calls[0]["content"]
@@ -164,14 +170,15 @@ def test_amara_gets_project_file_and_proposes_without_saving(client, monkeypatch
     assert "<project_update>" not in amara["content"] and "<project_update>" not in amara["text"]
     assert [p["field"] for p in amara["proposals"]] == ["stage", "deadlines"]
     assert all(p["status"] == "pending" for p in amara["proposals"])
-    assert storage.get_project()["stage"] == 1  # nothing saved until approved
+    assert storage.get_project_by_id(proj["id"])["stage"] == 1  # nothing saved until approved
 
 
 def test_stage_advisors_do_not_get_project_file_or_propose(client, monkeypatch):
-    storage.save_project({"app_idea": "Secret idea text"})
+    proj = mkproject(app_idea="Secret idea text")
     calls = []
     fake_ask(monkeypatch, AMARA_REPLY, calls)  # even if an advisor wrote a block, it is ignored
-    body = client.post("/api/chat", headers=PW, json={"message": "How should I price my app?", "mode": "auto"}).json()
+    body = client.post("/api/chat", headers=PW, json={"message": "How should I price my app?", "mode": "auto",
+                                                      "project_id": proj["id"]}).json()
     assert body["answers"] and all(a["id"] != "orchestrator" for a in body["answers"])
     assert not any("<project_file" in c["content"] for c in calls)
     assert all("proposals" not in a and "<project_update>" not in a["content"] for a in body["answers"])
@@ -179,10 +186,11 @@ def test_stage_advisors_do_not_get_project_file_or_propose(client, monkeypatch):
 
 
 def test_team_merge_gets_project_file_but_advisor_inputs_do_not(client, monkeypatch):
+    proj = mkproject(app_idea="Dog walking")
     calls = []
     fake_ask(monkeypatch, lambda s, c: AMARA_REPLY if "<advisor_answers>" in c else "input", calls)
     q = "Should I add ads with AdMob or a paywall, and how do I write the store description for launch?"
-    body = client.post("/api/chat", headers=PW, json={"message": q, "mode": "team"}).json()
+    body = client.post("/api/chat", headers=PW, json={"message": q, "mode": "team", "project_id": proj["id"]}).json()
     n = len(body["answers"])
     assert n >= 2 and body["merged"]["id"] == "orchestrator"
     assert not any("<project_file" in c["content"] for c in calls[:n])
@@ -190,23 +198,27 @@ def test_team_merge_gets_project_file_but_advisor_inputs_do_not(client, monkeypa
     assert [p["field"] for p in body["merged"]["proposals"]] == ["stage", "deadlines"]
 
 
-def _propose(client, monkeypatch):
+def _propose(client, monkeypatch, pid=None):
     fake_ask(monkeypatch, AMARA_REPLY)
-    storage.save_project({"stage": 1})
-    body = client.post("/api/chat", headers=PW, json={"message": "What's next?", "mode": "orchestrator"}).json()
-    return {p["field"]: p for p in body["answers"][0]["proposals"]}
+    if pid is None:
+        pid = mkproject(stage=1)["id"]
+    else:
+        storage.update_project(pid, {"stage": 1, "deadlines": []})
+    body = client.post("/api/chat", headers=PW, json={"message": "What's next?", "mode": "orchestrator",
+                                                      "project_id": pid}).json()
+    return {p["field"]: p for p in body["answers"][0]["proposals"]}, pid
 
 
 def test_approve_dismiss_and_edit(client, monkeypatch):
-    props = _propose(client, monkeypatch)
+    props, pid = _propose(client, monkeypatch)
     r = client.post(f"/api/proposals/{props['stage']['id']}/approve", headers=PW)
     assert r.status_code == 200 and r.json()["project"]["stage"] == 2
     assert r.json()["proposal"]["status"] == "approved"
     assert client.post(f"/api/proposals/{props['stage']['id']}/approve", headers=PW).status_code == 409
     assert client.post(f"/api/proposals/{props['deadlines']['id']}/dismiss", headers=PW).status_code == 200
-    assert storage.get_project()["deadlines"] == []
+    assert storage.get_project_by_id(pid)["deadlines"] == []
 
-    props = _propose(client, monkeypatch)  # stage is back to 1
+    props, _ = _propose(client, monkeypatch, pid)  # stage is back to 1
     r = client.post(f"/api/proposals/{props['deadlines']['id']}/approve", headers=PW,
                     json={"value": "Designs done by 2027-01-20"})
     assert r.json()["project"]["deadlines"] == ["Designs done by 2027-01-20"]
@@ -216,20 +228,22 @@ def test_approve_dismiss_and_edit(client, monkeypatch):
 
 
 def test_stale_proposal_is_refused(client, monkeypatch):
-    props = _propose(client, monkeypatch)
-    client.put("/api/project", headers=PW, json={"stage": 4})  # owner edits the project directly
+    props, pid = _propose(client, monkeypatch)
+    client.put(f"/api/projects/{pid}", headers=PW, json={"stage": 4})  # owner edits the project directly
     r = client.post(f"/api/proposals/{props['stage']['id']}/approve", headers=PW)
-    assert r.status_code == 409 and storage.get_project()["stage"] == 4
+    assert r.status_code == 409 and storage.get_project_by_id(pid)["stage"] == 4
 
 
 def test_project_page_api(client):
-    r = client.put("/api/project", headers=PW, json={"app_idea": "  Habit   tracker ", "stage": 3,
-                                                       "key_decisions": ["Flutter", "Flutter", " "]})
-    assert r.status_code == 200
-    p = client.get("/api/project", headers=PW).json()
-    assert p["project"]["app_idea"] == "Habit tracker" and p["project"]["key_decisions"] == ["Flutter"]
-    assert p["stages"]["3"] == "Build with AI" and p["pending"] == []
-    assert client.put("/api/project", headers=PW, json={"stage": 9}).status_code == 422
+    r = client.post("/api/projects", headers=PW, json={"name": "  Habit   app ", "app_idea": "  Habit   tracker ",
+                                                         "stage": 3, "key_decisions": ["Flutter", "Flutter", " "]})
+    assert r.status_code == 201
+    pid = r.json()["project"]["id"]
+    p = client.get(f"/api/projects/{pid}", headers=PW).json()
+    assert p["project"]["name"] == "Habit app" and p["project"]["app_idea"] == "Habit tracker"
+    assert p["project"]["key_decisions"] == ["Flutter"] and p["stages"]["3"] == "Build with AI" and p["pending"] == []
+    assert client.put(f"/api/projects/{pid}", headers=PW, json={"stage": 9}).status_code == 422
+    assert client.put(f"/api/projects/{pid}", headers=PW, json={"name": " "}).status_code == 422
 
 
 # ---------- chat history ----------
@@ -261,7 +275,9 @@ def test_chat_is_saved_and_can_be_continued_and_deleted(client, monkeypatch):
 
 def test_reopened_chat_shows_its_proposals(client, monkeypatch):
     fake_ask(monkeypatch, AMARA_REPLY)
-    body = client.post("/api/chat", headers=PW, json={"message": "What's next?", "mode": "orchestrator"}).json()
+    proj = mkproject(stage=1)
+    body = client.post("/api/chat", headers=PW, json={"message": "What's next?", "mode": "orchestrator",
+                                                      "project_id": proj["id"]}).json()
     conv = client.get(f"/api/conversations/{body['conversation_id']}", headers=PW).json()
     assert [p["field"] for p in conv["messages"][1]["proposals"]] == ["stage", "deadlines"]
 
@@ -281,7 +297,7 @@ def test_chat_works_without_a_database(client, monkeypatch):
     assert r.status_code == 200 and r.json()["conversation_id"] is None
     assert r.json()["answers"][0]["proposals"] == []
     assert client.get("/api/experts", headers=PW).json()["storage"] is False
-    for path in ("/api/project", "/api/notebook", "/api/conversations"):
+    for path in ("/api/projects", "/api/ideas", "/api/notebook", "/api/conversations"):
         assert client.get(path, headers=PW).status_code == 503
 
 
@@ -347,8 +363,8 @@ def test_notebook_api_run_now_and_list(client, monkeypatch):
     fake_jonas(monkeypatch)
     r = client.post("/api/notebook/run", headers=PW)
     assert r.status_code == 200 and r.json()["entry"]["trigger"] == "manual"
-    entries = client.get("/api/notebook", headers=PW).json()["entries"]
-    assert len(entries) == 1 and len(entries[0]["trends"]) == 3
+    items = client.get("/api/notebook", headers=PW).json()["items"]
+    assert len(items) == 3 and items[0]["trigger"] == "manual" and items[0]["title"] == "Meme A"
     assert client.post("/api/notebook/run").status_code == 401
     fake_jonas(monkeypatch, text="nothing")
     assert client.post("/api/notebook/run", headers=PW).status_code == 502
@@ -401,7 +417,12 @@ def test_cron_refused_when_secret_not_configured(client, monkeypatch, secret):
 
 # ---------- owner only ----------
 OWNER_ROUTES = [
-    ("get", "/api/project", None), ("put", "/api/project", {"stage": 2}),
+    ("get", "/api/projects", None), ("post", "/api/projects", {"name": "x"}), ("get", "/api/projects/x", None),
+    ("put", "/api/projects/x", {"stage": 2}), ("post", "/api/projects/x/archive", None),
+    ("post", "/api/projects/x/restore", None), ("post", "/api/projects/x/notes/tidy", None),
+    ("get", "/api/projects/x/notes/archive", None), ("post", "/api/promote", {"idea_id": "x"}),
+    ("get", "/api/ideas", None), ("post", "/api/ideas", {"title": "x"}), ("put", "/api/ideas/x", {"title": "y"}),
+    ("post", "/api/ideas/from-notebook/x", None), ("post", "/api/ideas/from-message/x", None),
     ("post", "/api/proposals/x/approve", None), ("post", "/api/proposals/x/dismiss", None),
     ("get", "/api/conversations", None), ("get", "/api/conversations/x", None), ("delete", "/api/conversations/x", None),
     ("get", "/api/notebook", None), ("post", "/api/notebook/run", None),

@@ -3,6 +3,7 @@
 const HISTORY_SEND = 6;          // last N messages sent with each request
 const CHAT_KEY = "dat.chat";     // this tab's copy of the open chat
 const CONV_KEY = "dat.conv";     // id of the open chat in the database (when storage is on)
+const PROJECT_KEY = "dat.project"; // active project id for this browser session ("" = brainstorm)
 
 const els = {
   strip: document.getElementById("team-strip"),
@@ -13,8 +14,9 @@ const els = {
   send: document.getElementById("send"),
   count: document.getElementById("count"),
   modeLabel: document.getElementById("mode-label"),
-  analysis: document.getElementById("analysis-body"),
-  details: document.getElementById("analysis-details"),
+  analysis: document.getElementById("why-body"),
+  details: document.getElementById("why"),
+  switcher: document.getElementById("project-switch"),
 };
 
 const state = {
@@ -23,6 +25,9 @@ const state = {
   chat: [],         // [{role, content, speaker?, id?, proposals?}]
   conversationId: null,
   storage: false,   // server has a database: chats are saved and listed in History
+  projectsReady: false, // projects, ideas and the flat notebook are available
+  projects: [],     // active projects
+  projectId: storageGet(sessionStorage, PROJECT_KEY) || "",   // "" = brainstorm: no project file goes to anyone
   busy: false,
 };
 
@@ -126,15 +131,21 @@ document.querySelectorAll(".strip-nav").forEach((b) => b.addEventListener("click
   els.strip.scrollBy({ left: Number(b.dataset.dir) * els.strip.clientWidth * 0.8, behavior: "smooth" });
 }));
 
+let archivedNote = "";
+function projectLabel() {
+  const p = state.projects.find((x) => x.id === state.projectId);
+  return p ? `Project: ${p.name}` : "Brainstorm: no project attached";
+}
 function updateModeLabel() {
   const m = state.mode;
   const name = (id) => state.experts[id]?.display_name ?? id;
-  els.modeLabel.textContent =
+  const prefix = (state.projectsReady ? projectLabel() + " · " : "") + (archivedNote ? archivedNote + " · " : "");
+  els.modeLabel.textContent = prefix + (
     m === "auto" ? "Answering: up to 3 advisors picked by the analysis (memes and trends go to Jonas)"
     : m === "team" ? `Answering: the routed advisors, then ${name("orchestrator")} merges a plan`
     : m === "orchestrator" ? `Answering: ${name(m)} (Chief of Staff): next steps, milestones, deadlines`
     : state.experts[m]?.web_search ? `Answering: ${name(m)} only, with live web search (up to 3 searches)`
-    : `Answering: ${name(m)} only`;
+    : `Answering: ${name(m)} only`);
 }
 
 // ---------- chat rendering ----------
@@ -146,7 +157,7 @@ function saveChat() {
 function clearMessages() {
   els.messages.querySelectorAll(".msg").forEach((m) => m.remove());
   els.empty.hidden = false;
-  els.analysis.innerHTML = '<p class="muted">Send a message to see its tokens, sentiment, keywords, entities and routing.</p>';
+  els.analysis.innerHTML = '<p class="muted small">Send a message to see why these advisors were picked.</p>';
 }
 
 function renderChat() {
@@ -169,13 +180,18 @@ function fromSaved(m) {
   if (m.role === "user") return { role: "user", content: m.content };
   const meta = m.meta || {};
   return { role: "assistant", id: m.agent_id, speaker: m.speaker, content: m.content, reason: meta.reason,
-    merged: !!meta.merged, inputs: meta.inputs, proposals: m.proposals || [] };
+    merged: !!meta.merged, inputs: meta.inputs, proposals: m.proposals || [], mid: m.id };
 }
 
 async function openConversation(id, { closeDrawer = true } = {}) {
   const conv = await api(`/api/conversations/${encodeURIComponent(id)}`);
   state.conversationId = conv.id;
   state.chat = conv.messages.map(fromSaved);
+  // A chat opens in its own project. If that project is archived, stay in brainstorm until it is restored.
+  const own = conv.project_id && state.projects.some((p) => p.id === conv.project_id) ? conv.project_id : "";
+  await setProject(own);
+  archivedNote = conv.project_id && !own ? "This chat belongs to an archived project. Restore it on the Project page to continue there." : "";
+  updateModeLabel();
   const last = conv.last_mode;
   if (last && (last === "auto" || last === "team" || state.experts[last])) setMode(last, { focus: "none" });
   saveChat();
@@ -277,6 +293,8 @@ function appendMessage(m, extra = {}) {
         ${cardHead(m, extra.reason)}
         ${cardBody(m)}
         ${proposalsHtml(m.proposals)}
+        ${messageActions(m)}
+        <div class="draft-slot"></div>
         ${inputs.length ? `
         <details class="inputs">
           <summary>See each advisor's input (${inputs.length})</summary>
@@ -289,6 +307,7 @@ function appendMessage(m, extra = {}) {
       </div>`;
   }
   els.messages.appendChild(div);
+  bindMessageActions(div, m);
   bindProposals(div, (p) => {
     // Keep this tab's copy in sync so a reload shows the resolved state.
     state.chat.forEach((msg) => (msg.proposals || []).forEach((q) => { if (q.id === p.id) Object.assign(q, p); }));
@@ -308,63 +327,22 @@ function showTyping(ids) {
   return div;
 }
 
-// ---------- analysis panel ----------
-function chips(items, cls = "") {
-  return items.length ? `<div class="chips">${items.map((t) => `<span class="chip ${cls}">${t}</span>`).join("")}</div>`
-    : '<p class="muted small">none</p>';
-}
-
+// ---------- "why these advisors?" (collapsed line: routing reason + sentiment) ----------
 function renderAnalysis(analysis, routing, mode) {
-  const n = analysis.nltk, s = analysis.spacy, sent = n.sentiment;
-  const pct = ((sent.compound + 1) / 2) * 100;
+  const sent = analysis.nltk.sentiment;
   const routeRows = routing.map((r) => `
     <li>${avatar(r.id, "avatar-sm")}<div><strong>${escapeHtml(state.experts[r.id]?.display_name || r.id)}</strong>
       ${r.score !== null && r.score !== undefined ? `<span class="score">score ${r.score}</span>` : ""}
       <div class="muted small">${escapeHtml(r.reason)}</div></div></li>`).join("");
   els.analysis.innerHTML = `
-    <section class="panel">
-      <h3>Routing <span class="muted small">${mode === "auto" || mode === "team" ? "routing-map rules" : "chosen by you"}</span></h3>
-      <ul class="route-list">${routeRows}</ul>
-    </section>
-    <section class="panel">
-      <h3>Sentiment <span class="muted small">NLTK VADER</span></h3>
-      <div class="sentiment">
-        <span class="sent-label sent-${sent.label}">${sent.label}</span>
-        <span class="mono">${sent.compound >= 0 ? "+" : ""}${sent.compound.toFixed(2)}</span>
-      </div>
-      <div class="meter" role="img" aria-label="Compound score ${sent.compound.toFixed(2)} on a scale from -1 to +1">
-        <span class="meter-mark" style="left:${pct}%"></span>
-      </div>
-      <div class="meter-scale muted small"><span>−1</span><span>0</span><span>+1</span></div>
-      <p class="muted small">neg ${sent.neg.toFixed(2)} · neu ${sent.neu.toFixed(2)} · pos ${sent.pos.toFixed(2)}</p>
-    </section>
-    <section class="panel">
-      <h3>Entities <span class="muted small">spaCy + EntityRuler</span></h3>
-      ${chips(s.entities.map((e) => `${escapeHtml(e.text)} <small class="lbl lbl-${e.label}">${e.label}${e.id ? " · " + escapeHtml(e.id) : ""}</small>`), "chip-ent")}
-    </section>
-    <section class="panel">
-      <h3>Keywords <span class="muted small">NLTK FreqDist</span></h3>
-      ${chips(n.keywords.map(([w, c]) => `${escapeHtml(w)}${c > 1 ? ` <small>×${c}</small>` : ""}`))}
-    </section>
-    <section class="panel">
-      <h3>Noun chunks <span class="muted small">spaCy</span></h3>
-      ${chips(s.noun_chunks.map(escapeHtml))}
-    </section>
-    <section class="panel">
-      <h3>Tokens <span class="muted small">NLTK</span></h3>
-      <div class="stats">
-        <div><strong>${n.token_count}</strong><span class="muted small">tokens</span></div>
-        <div><strong>${n.sentences.length}</strong><span class="muted small">sentences</span></div>
-        <div><strong>${n.stopwords_removed}</strong><span class="muted small">stopwords removed</span></div>
-      </div>
-      <details class="tokens"><summary class="small">Show tokens</summary>
-        <div class="chips">${n.tokens.map((t) => `<span class="chip chip-tok">${escapeHtml(t)}</span>`).join("")}</div>
-      </details>
-    </section>`;
+    <ul class="route-list">${routeRows}</ul>
+    <p class="small">Sentiment: <span class="sent-label sent-${sent.label}">${sent.label}</span>
+      <span class="mono">${sent.compound >= 0 ? "+" : ""}${sent.compound.toFixed(2)}</span>
+      <span class="muted">(NLTK VADER; ${mode === "auto" || mode === "team" ? "advisors picked by the routing rules" : "advisor chosen by you"})</span></p>`;
 }
 
 // ---------- sending ----------
-async function submitMessage(text) {
+async function submitMessage(text, { ideaId = null } = {}) {
   text = text.trim();
   if (!text || state.busy) return;
   state.busy = true;
@@ -389,13 +367,22 @@ async function submitMessage(text) {
 
     // 2) Answers from Claude.
     const res = await api("/api/chat", { method: "POST",
-      body: { message: text, mode: state.mode, history, conversation_id: state.conversationId } });
-    if (res.conversation_id) state.conversationId = res.conversation_id;
+      body: { message: text, mode: state.mode, history, conversation_id: state.conversationId,
+        project_id: state.projectsReady && state.projectId ? state.projectId : null, idea_id: ideaId } });
     typing.remove();
+    if (res.needs_choice) {  // several shelf ideas match "revisit ...": ask which (no AI call was made)
+      state.chat.pop();
+      saveChat();
+      [...els.messages.querySelectorAll(".msg-user")].pop()?.remove();
+      showIdeaChoice(text, res.needs_choice);
+      return;
+    }
+    if (res.brainstorm) await setProject("");  // brainstorm = no project attached
+    if (res.conversation_id) state.conversationId = res.conversation_id;
     const reasons = Object.fromEntries(res.routing.map((r) => [r.id, r.reason]));
     // a.content = answer text plus its web sources (the server adds them, so they are saved too).
     const toMsg = (a) => ({ role: "assistant", id: a.id, speaker: a.display_name, content: a.content ?? a.text ?? "",
-      error: a.error, reason: reasons[a.id], proposals: a.proposals || [] });
+      error: a.error, reason: reasons[a.id], proposals: a.proposals || [], mid: a.message_id });
     const inputs = res.answers.map(toMsg);
     if (res.merged) {
       // Whole team: one card with Amara's plan; advisors' inputs collapsed inside it.
@@ -410,7 +397,8 @@ async function submitMessage(text) {
     }
     saveChat();
     if (state.storage && !hist.panel.hidden) refreshHistory();
-    if (state.storage && res.saved === false) {
+    if (res.answers.some((a) => a.proposals?.length)) loadNotes();
+    if (state.storage && res.saved === false && !res.brainstorm) {
       appendMessage({ role: "assistant", id: "system", speaker: "System", error: "This chat couldn't be saved to the database." });
     }
   } catch (err) {
@@ -439,23 +427,183 @@ document.querySelectorAll(".js-example").forEach((b) =>
 function newChat() {
   state.chat = [];
   state.conversationId = null;
+  archivedNote = "";
+  updateModeLabel();
   saveChat();
   clearMessages();
   markActiveHistory();
 }
 document.getElementById("new-chat").addEventListener("click", newChat);
-// Analysis panel: open on desktop, collapsed on phones (it sits below the chat there).
-const narrow = window.matchMedia("(max-width: 900px)");
-els.details.open = !narrow.matches;
-narrow.addEventListener("change", (e) => { els.details.open = !e.matches; });
+// ---------- projects: header switcher ----------
+async function loadProjects() {
+  if (!state.projectsReady) return;
+  try {
+    state.projects = (await api("/api/projects")).projects;
+  } catch { state.projects = []; }
+  if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = "";
+  renderSwitcher();
+}
+
+function renderSwitcher() {
+  els.switcher.hidden = !state.projectsReady;
+  els.switcher.innerHTML = '<option value="">Brainstorm (no project)</option>' +
+    state.projects.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("") +
+    '<option value="__new">＋ New project…</option>';
+  els.switcher.value = state.projectId;
+}
+
+async function setProject(id) {
+  state.projectId = id || "";
+  storageSet(sessionStorage, PROJECT_KEY, state.projectId);
+  if (els.switcher.options.length) els.switcher.value = state.projectId;
+  updateModeLabel();
+  loadNotes();
+}
+
+els.switcher.addEventListener("change", async () => {
+  if (els.switcher.value === "__new") {
+    const name = (prompt("Name for the new project:") || "").trim();
+    els.switcher.value = state.projectId;
+    if (!name) return;
+    try {
+      const { project } = await api("/api/projects", { method: "POST", body: { name } });
+      await loadProjects();
+      await setProject(project.id);
+    } catch (err) { alert(err.message); }
+    return;
+  }
+  archivedNote = "";
+  await setProject(els.switcher.value);
+});
+
+// ---------- right column: notes for the active project, and the ideas shelf ----------
+const notesBox = document.getElementById("notes-box");
+const ideasBox = document.getElementById("ideas-box");
+
+async function loadNotes() {
+  if (!state.projectsReady) { document.getElementById("notes-block").hidden = true; return; }
+  if (!state.projectId) {
+    notesBox.innerHTML = '<p class="muted small">Brainstorm mode: no project attached, so nobody sees a project file. Pick a project in the header to keep notes for it.</p>';
+    return;
+  }
+  try {
+    const { project, pending } = await api(`/api/projects/${encodeURIComponent(state.projectId)}`);
+    mountNotes(notesBox, project, pending, () => {});
+  } catch (err) { notesBox.innerHTML = `<p class="error small">${escapeHtml(err.message)}</p>`; }
+}
+
+async function loadIdeas() {
+  const block = document.getElementById("ideas-block");
+  block.hidden = !state.projectsReady;
+  if (!state.projectsReady) return;
+  try {
+    const { ideas } = await api("/api/ideas");
+    ideasBox.innerHTML = ideas.length ? `<ul class="idea-list">${ideas.slice(0, 8).map((i) => `
+      <li data-id="${escapeHtml(i.id)}"><span class="idea-title">${escapeHtml(i.title)}</span>
+        ${i.status === "promoted" ? '<span class="tag">Project</span>' : ""}
+        <span class="idea-actions"><button type="button" class="btn btn-ghost btn-sm" data-act="revisit">Revisit</button>
+        ${i.status === "promoted" ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-act="promote">Promote</button>'}</span></li>`).join("")}</ul>
+      ${ideas.length > 8 ? `<p class="small muted">${ideas.length - 8} more on the Ideas page.</p>` : ""}`
+      : '<p class="muted small">Nothing saved yet. Use "Save to ideas" under any answer, or on Jonas\'s Notebook.</p>';
+  } catch (err) { ideasBox.innerHTML = `<p class="error small">${escapeHtml(err.message)}</p>`; }
+}
+
+ideasBox.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
+  const li = e.target.closest("li[data-id]");
+  if (!btn || !li) return;
+  const title = li.querySelector(".idea-title").textContent;
+  if (btn.dataset.act === "revisit") { submitMessage(`Let's revisit ${title}`, { ideaId: li.dataset.id }); return; }
+  btn.disabled = true;
+  try {
+    const { proposal } = await api("/api/promote", { method: "POST", body: { idea_id: li.dataset.id } });
+    showDraftInChat(proposal);
+  } catch (err) { alert(err.message); } finally { btn.disabled = false; }
+});
+
+// ---------- message actions: save to ideas, promote to project ----------
+function messageActions(m) {
+  if (!state.projectsReady || !m.mid || m.error) return "";
+  return `<div class="msg-actions">
+    <button type="button" class="btn btn-ghost btn-sm" data-act="idea">Save to ideas</button>
+    ${state.conversationId ? '<button type="button" class="btn btn-ghost btn-sm" data-act="promote">Promote to project</button>' : ""}
+    <span class="small muted msg-action-status" role="status"></span></div>`;
+}
+
+function bindMessageActions(div, m) {
+  const bar = div.querySelector(".msg-actions");
+  if (!bar) return;
+  const status = bar.querySelector(".msg-action-status");
+  bar.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    btn.disabled = true;
+    status.textContent = "";
+    try {
+      if (btn.dataset.act === "idea") {
+        const r = await api(`/api/ideas/from-message/${encodeURIComponent(m.mid)}`, { method: "POST" });
+        status.textContent = r.existing ? "Already on your shelf." : "✓ Saved to your ideas shelf.";
+        loadIdeas();
+      } else {
+        status.textContent = "Amara is drafting a project…";
+        const { proposal } = await api("/api/promote", { method: "POST", body: { conversation_id: state.conversationId } });
+        status.textContent = "";
+        const slot = div.querySelector(".draft-slot");
+        slot.innerHTML = draftCardHtml(proposal);
+        bindDraftCards(slot, onPromoted);
+      }
+    } catch (err) { status.textContent = err.message; } finally { btn.disabled = false; }
+  });
+}
+
+async function onPromoted(kind, proposal, project) {
+  if (proposal.status !== "approved" || !project) return;
+  await loadProjects();
+  await setProject(project.id);   // the chat is now attached to the new project
+  loadIdeas();
+}
+
+function showDraftInChat(proposal) {
+  els.empty.hidden = true;
+  const div = document.createElement("div");
+  div.className = "msg msg-advisor";
+  div.innerHTML = `${avatar("orchestrator")}<div class="card"><div class="card-body">${draftCardHtml(proposal)}</div></div>`;
+  els.messages.appendChild(div);
+  bindDraftCards(div, onPromoted);
+  div.scrollIntoView({ behavior: "smooth", block: "end" });
+}
+
+// "revisit ..." matched several ideas: show them as buttons (no AI call yet).
+function showIdeaChoice(text, choice) {
+  const div = document.createElement("div");
+  div.className = "msg msg-advisor";
+  div.innerHTML = `${avatar("orchestrator")}<div class="card"><div class="card-body"><p>${escapeHtml(choice.message)}</p>
+    <div class="choices">${choice.options.map((o) => `<button type="button" class="btn btn-ghost" data-id="${escapeHtml(o.id)}">
+      <strong>${escapeHtml(o.title)}</strong><span class="muted small">${escapeHtml(o.summary)}</span></button>`).join("")}</div></div></div>`;
+  els.messages.appendChild(div);
+  div.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-id]");
+    if (!b) return;
+    div.remove();
+    submitMessage(text, { ideaId: b.dataset.id });
+  });
+  div.scrollIntoView({ behavior: "smooth", block: "end" });
+}
+
+document.getElementById("brainstorm-btn").addEventListener("click", () => submitMessage("brainstorm"));
 
 setupGate(async () => {
   try {
-    const { experts, storage } = await api("/api/experts");
+    const { experts, storage, projects } = await api("/api/experts");
     state.experts = Object.fromEntries(experts.map((e) => [e.id, e]));
     state.storage = !!storage;
+    state.projectsReady = !!projects;
     hist.toggle.hidden = !state.storage;
     renderStrip();
+    await loadProjects();
+    updateModeLabel();
+    loadNotes();
+    loadIdeas();
     if (!els.messages.querySelector(".msg")) await loadChat();
   } catch (err) {
     els.modeLabel.textContent = err.message;

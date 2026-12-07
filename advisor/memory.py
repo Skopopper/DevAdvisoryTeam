@@ -28,6 +28,10 @@ FIELDS = {
     "key_decisions": {"kind": "list", "label": "Key decisions", "max": 300, "max_items": 30},
 }
 MAX_PROPOSALS_PER_ANSWER = 3
+NAME_MAX = 80
+NOTES_RAW_MAX = 20000
+NOTES_COMPACT_MAX = 1500  # the compact version is capped; it is the only notes text Amara reads
+NOTES_TIDY_SUGGEST_AT = 3000
 
 _BLOCK = re.compile(r"<project_update>(.*?)(?:</project_update>|$)", re.S | re.I)
 
@@ -64,6 +68,20 @@ def clean_project(values: dict) -> dict:
     """Validate a full or partial project edit from the Project page."""
     out = {}
     for field, value in values.items():
+        if field == "name":
+            name = " ".join(str(value or "").split())
+            if not name:
+                raise ValueError("The project needs a name.")
+            if len(name) > NAME_MAX:
+                raise ValueError(f"Name: at most {NAME_MAX} characters.")
+            out["name"] = name
+            continue
+        if field == "notes_raw":
+            text = str(value or "").replace("\r\n", "\n")
+            if len(text) > NOTES_RAW_MAX:
+                raise ValueError(f"Notes: at most {NOTES_RAW_MAX} characters.")
+            out["notes_raw"] = text
+            continue
         spec = FIELDS.get(field)
         if spec is None:
             continue
@@ -207,16 +225,21 @@ def public(proposal: dict) -> dict:
 
 # ---------- Amara's context ----------
 def project_block(project: dict) -> str:
+    """The active project's file plus its compact notes. Raw notes are never included."""
     def lst(items):
         return "\n".join(f"- {i}" for i in items) if items else "(none)"
 
     stage = project.get("stage")
+    compact = (project.get("notes_compact") or "").strip()
+    notes = f"\nnotes (organized summary):\n{compact}" if compact else ""
     return (
-        f'<project_file updated="{project.get("updated_at") or "never"}">\n'
+        f'<project_file name="{(project.get("name") or "").replace(chr(34), chr(39))}" '
+        f'updated="{project.get("updated_at") or "never"}">\n'
         f"app_idea: {project.get('app_idea') or '(not set)'}\n"
         f"stage: {f'{stage} ({STAGES[stage]})' if stage else '(not set)'}\n"
         f"next_milestone: {project.get('next_milestone') or '(not set)'}\n"
         f"deadlines:\n{lst(project.get('deadlines') or [])}\n"
-        f"key_decisions:\n{lst(project.get('key_decisions') or [])}\n"
+        f"key_decisions:\n{lst(project.get('key_decisions') or [])}"
+        f"{notes}\n"
         "</project_file>"
     )

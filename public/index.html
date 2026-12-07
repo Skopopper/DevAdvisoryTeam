@@ -22,9 +22,11 @@
 
   <header class="topbar">
     <a class="brand" href="./" aria-label="SkoDevTeam home"><span class="brand-mark" aria-hidden="true">◆</span> <span class="brand-full">SkoDevTeam</span><span class="brand-short">SDT</span></a>
+    <select id="project-switch" class="project-switch" aria-label="Active project" hidden></select>
     <nav class="nav">
       <a href="./" aria-current="page">Chat</a>
       <a href="project.html">Project</a>
+      <a href="ideas.html">Ideas</a>
       <a href="notebook.html">Notebook</a>
       <a href="resources.html">Resources</a>
       <button id="history-toggle" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="history" hidden>History</button>
@@ -57,7 +59,7 @@
       <div id="messages" class="messages" aria-live="polite">
         <div id="empty" class="empty">
           <h1>Ask your advisory team</h1>
-          <p class="muted">Every message is analyzed with NLTK and spaCy first. The analysis picks up to three of the eight stage advisors, or you can choose one yourself. Ask Amara what to do next.</p>
+          <p class="muted">You start in <strong>brainstorm</strong> mode: no project is attached, so nobody sees a project file. Pick a project in the header to work on it, or type <em>brainstorm</em> to hear what Jonas has been spotting. Every message is analyzed with NLTK and spaCy to pick up to three advisors, or you can choose one yourself.</p>
           <div class="examples">
             <button type="button" class="chip js-example">How can I tell if my app idea is worth building?</button>
             <button type="button" class="chip js-example">I don't code. Should I build with Cursor, Lovable or Replit?</button>
@@ -66,10 +68,16 @@
         </div>
       </div>
 
+      <details id="why" class="why">
+        <summary>why these advisors? <span class="muted small">routing and sentiment</span></summary>
+        <div id="why-body" class="why-body"><p class="muted small">Send a message to see why these advisors were picked.</p></div>
+      </details>
+
       <form id="composer" class="composer">
         <div class="composer-mode muted" id="mode-label"></div>
         <div class="composer-row">
           <textarea id="input" rows="1" maxlength="2000" placeholder="Ask about your app…" aria-label="Your message"></textarea>
+          <button id="brainstorm-btn" class="btn btn-ghost" type="button" title="Jonas shows his newest saved notebook items (no web search)">Brainstorm</button>
           <!-- Reserved for speech input (mic button) later -->
           <div id="mic-slot" class="mic-slot"></div>
           <button id="send" class="btn btn-primary" type="submit" aria-label="Send">Send</button>
@@ -78,13 +86,16 @@
       </form>
     </section>
 
-    <aside class="analysis" aria-label="Message analysis">
-      <details id="analysis-details" open>
-        <summary><h2>Analysis</h2><span class="muted small">NLTK + spaCy</span></summary>
-        <div id="analysis-body" class="analysis-body">
-          <p class="muted">Send a message to see its tokens, sentiment, keywords, entities and routing.</p>
-        </div>
-      </details>
+    <aside class="side" aria-label="Notes and ideas">
+      <section class="side-block" id="notes-block">
+        <h2>Notes</h2>
+        <div id="notes-box"><p class="muted small">Brainstorm mode: no project attached. Pick a project in the header to keep notes for it.</p></div>
+      </section>
+      <section class="side-block" id="ideas-block" hidden>
+        <h2>Ideas shelf <a class="small" href="ideas.html">open</a></h2>
+        <p class="muted small">Never sent to the team unless you type <em>revisit</em> and an idea's name.</p>
+        <div id="ideas-box"></div>
+      </section>
     </aside>
   </main>
 

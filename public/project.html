@@ -22,6 +22,7 @@
     <nav class="nav">
       <a href="./">Chat</a>
       <a href="project.html" aria-current="page">Project</a>
+      <a href="ideas.html">Ideas</a>
       <a href="notebook.html">Notebook</a>
       <a href="resources.html">Resources</a>
       <button class="btn btn-ghost js-lock" type="button">Lock</button>
@@ -29,9 +30,23 @@
   </header>
 
   <main class="page page-narrow">
-    <h1>Project</h1>
-    <p class="muted">Amara reads this file on every request she answers. She can only <em>suggest</em> changes; nothing is saved unless you approve it here or in the chat.</p>
+    <div class="page-head">
+      <div>
+        <h1>Project</h1>
+        <p class="muted">Amara reads the active project's file (and its organized notes) when she answers. She can only <em>suggest</em> changes; nothing is saved unless you approve it.</p>
+      </div>
+      <div class="project-pick">
+        <select id="project-pick" aria-label="Project"></select>
+        <button id="new-project" type="button" class="btn btn-ghost">New project</button>
+      </div>
+    </div>
     <p id="project-msg" class="error" role="alert"></p>
+    <p id="empty-projects" class="muted" hidden>No projects yet. Press <strong>New project</strong>, or promote a chat or an idea from the Chat and Ideas pages.</p>
+
+    <section id="archived-note" class="panel-card" hidden>
+      <p>This project is archived. Its chats are kept. Restore it to edit it or chat in it.</p>
+      <button id="restore" type="button" class="btn btn-primary btn-sm">Restore project</button>
+    </section>
 
     <section id="pending" class="panel-card" hidden>
       <h2>Waiting for your approval</h2>
@@ -39,6 +54,9 @@
     </section>
 
     <form id="project-form" class="panel-card project-form" hidden>
+      <label for="name">Project name</label>
+      <input id="name" name="name" maxlength="80" required>
+
       <label for="app_idea">App idea</label>
       <textarea id="app_idea" name="app_idea" rows="3" maxlength="1000" placeholder="One or two sentences: what it does and for whom"></textarea>
 
@@ -56,9 +74,15 @@
 
       <div class="form-foot">
         <button type="submit" class="btn btn-primary">Save</button>
+        <button id="archive" type="button" class="btn btn-ghost">Archive project</button>
         <span id="updated" class="muted small" role="status"></span>
       </div>
     </form>
+
+    <section id="notes-card" class="panel-card" hidden>
+      <h2>Notes</h2>
+      <div id="notes-box"></div>
+    </section>
   </main>
 
   <script src="common.js"></script>

@@ -37,9 +37,11 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 - **One agent:** pick Amara ("what's next?"), any stage advisor, or Jonas (web search) directly.
 
 ## Memory (v2)
-- **Project file:** app idea, current stage (1–8), next milestone, deadlines, key decisions. Only Amara gets it, in every request she answers (picked, planning/fallback, team merge). She never saves it: she proposes changes (field, old → new) that the founder approves, edits or dismisses. Edit it directly on the Project page.
+- **Project file:** name, app idea, current stage (1–8), next milestone, deadlines, key decisions, plus the project's organized (compact) notes. Only Amara gets it, only for the **active** project, in every request she answers (picked, planning/fallback, team merge). In brainstorm mode (no project) nobody gets a project file. Raw notes and other projects never reach her. She mentions the project only when it is relevant to the question. She never saves it: she proposes changes (field, old → new) that the founder approves, edits or dismisses.
+- **Ideas shelf:** never in any prompt by default. After the founder types "revisit" and an idea's name, the server finds that one idea (plain database search) and attaches it to Amara only.
+- **Extra Amara tasks (one AI call each):** *Promote* (draft a project file from a chat or idea) and *Tidy notes* (compact organized notes plus suggested deadlines and decisions). Both end in an approval card.
 - **Chat history:** every chat is saved with its mode and timestamps and can be reopened on any device. Advisors still get only the last 6 messages.
-- **Jonas's Notebook:** Run Now or the cron saves the top 3 trends; normal chats with Jonas don't.
+- **Jonas's Notebook:** Fresh run or the cron saves the top 3 trends as separate items; normal chats with Jonas don't. Typing "brainstorm" shows his 3 newest saved items without any search.
 
 ## Shared skills (`.claude/skills/<name>/SKILL.md`)
 | Skill | Purpose |
