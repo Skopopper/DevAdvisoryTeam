@@ -3,7 +3,7 @@ _The repo is still named DevAdvisoryTeam._
 
 An AI advisory team that takes a non-coding founder from app idea to launch and beyond. CAI2300C NLP final project.
 
-**Live app:** https://dev-advisory-team.vercel.app (password-protected)
+**Live app:** https://skodevteam.vercel.app (password-protected)
 
 ## What it does
 The founder (a CEO / "ideas person" whose apps are built with AI coding tools) asks a question in a chat. Every message is analyzed with NLTK and spaCy, the analysis picks the right advisors, and each advisor answers with short, concrete next steps that cite official sources.
