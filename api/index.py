@@ -49,8 +49,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from advisor import addressing, depth, drafts, ideas, links, memory, notebook, storage  # noqa: E402
-from advisor.agents import DIRECT, load_agent, public_roster  # noqa: E402
+from advisor import addressing, depth, numbered, drafts, ideas, links, memory, notebook, storage  # noqa: E402
+from advisor.agents import DIRECT, FOUNDER_NAME, load_agent, public_roster  # noqa: E402
 from advisor.claude_client import ask  # noqa: E402
 from advisor.nlp import analyze  # noqa: E402
 from advisor.router import route  # noqa: E402
@@ -187,7 +187,7 @@ class IdeaIn(BaseModel):
 def _render_history(history: list[Turn]) -> str:
     lines = []
     for t in history[-MAX_HISTORY:]:
-        who = "User" if t.role == "user" else (t.speaker or "Advisor")
+        who = FOUNDER_NAME if t.role == "user" else (t.speaker or "Advisor")
         lines.append(f"{who}: {t.content.strip()}")
     return "\n\n".join(lines)
 
@@ -289,10 +289,38 @@ def _resolve(body: "AnalyzeIn") -> dict:
         return {"no_previous": True}
     if body.mode in ("auto", "team"):
         out["ids"] = ids[:MAX_EXPERTS]
+        # A numbered reply ("1) yes 2) done") to an owner list in the last advisor reply goes item by
+        # item to each item's owner. A name at the start (above) wins; rerun is handled before this.
+        if not out["ids"]:
+            out["numbered"] = numbered.plan(body.message, body.history, MAX_EXPERTS)
     return out
 
 
+def _numbered_routing(nplan: dict) -> list[dict]:
+    """Owners of the reply's items, then (if items had no owner) normal routing of those items' text."""
+    routing = [{"id": aid, "score": None, "reason": numbered.reason(nplan["groups"][aid], nplan["speaker"])}
+               for aid in nplan["order"]]
+    left = MAX_EXPERTS - len(routing)
+    if nplan["unmatched"]:
+        text = " ".join(i["answer"] + (" " + i["list_text"] if i["list_text"] else "") for i in nplan["unmatched"])
+        ns = numbered._nums(nplan["unmatched"])
+        taken = {r["id"] for r in routing}
+        extra = [r for r in route(analyze(text), MAX_EXPERTS) if r["id"] not in taken]
+        if left > 0 and extra:
+            for r in extra[:left]:
+                routing.append({**r, "reason": f"item {ns}: no matching owner in {nplan['speaker']}'s list, "
+                                               f"routed by keywords · {r['reason']}"})
+            nplan["keyword_ids"] = [r["id"] for r in routing[len(nplan["order"]):]]
+        else:  # every slot is taken: Amara (or the first owner) gets them and asks one short question
+            r = next((r for r in routing if r["id"] == ORCH), routing[0])
+            r["reason"] += f" · item {ns}: no matching owner in the list, will ask"
+            nplan["keyword_ids"] = [r["id"]]
+    return routing
+
+
 def _routing_after(resolved: dict, analysis: dict) -> list[dict]:
+    if resolved.get("numbered"):
+        return _numbered_routing(resolved["numbered"])
     if resolved["ids"]:
         reason = ADDRESSED_REASON + (f" · {RERUN_REASON}" if resolved["rerun"] else "")
         return [{"id": i, "score": None, "reason": reason} for i in resolved["ids"]]
@@ -402,7 +430,7 @@ def analyze_route(body: AnalyzeIn) -> dict:
         return {"analysis": analyze(body.message), "routing": [{"id": ORCH, "score": None,
                 "reason": "rerun: nothing to rerun"}], "directed": True}
     analysis = analyze(resolved["message"])
-    directed = bool(resolved["ids"]) or resolved["rerun"]
+    directed = bool(resolved["ids"]) or resolved["rerun"] or bool(resolved.get("numbered"))
     routing = _routing_after(resolved, analysis) if directed else route(analysis, MAX_EXPERTS)
     return {"analysis": analysis, "routing": routing, "directed": directed}
 
@@ -425,12 +453,13 @@ async def chat(body: ChatIn) -> dict:
                                  "options": [{"id": c["id"], "title": c["title"], "summary": c["summary"][:160]}
                                              for c in choices[:6]]}}
     routing = _routing_after(resolved, analysis)
-    if idea is not None and resolved["mode"] == "auto" and not resolved["ids"]:
+    nplan = resolved.get("numbered")
+    if idea is not None and resolved["mode"] == "auto" and not resolved["ids"] and not nplan:
         routing = [{"id": ORCH, "score": None, "reason": "you asked to revisit a saved idea"}]
     content = _user_content(q.message, q.history, analysis)
 
     agents = [load_agent(r["id"]) for r in routing]
-    will_merge = resolved["mode"] == "team" and len(agents) >= 2
+    will_merge = resolved["mode"] == "team" and len(agents) >= 2 and not nplan  # numbered replies never merge
     # Only Amara sees the active project's file (with its compact notes) and a revisited idea.
     blocks = "\n\n".join(b for b in (memory.project_block(project) if project is not None else "",
                                       ideas.idea_block(idea) if idea is not None else "") if b)
@@ -440,6 +469,11 @@ async def chat(body: ChatIn) -> dict:
 
     def content_for(agent: dict) -> str:
         base = content if will_merge or agent["id"] != ORCH else amara_content
+        if nplan:  # only this advisor's items (list item + Skope's answer), plus the normal history
+            mine = nplan["groups"].get(agent["id"], [])
+            loose = nplan["unmatched"] if agent["id"] in nplan.get("keyword_ids", []) else []
+            base = _user_content(numbered.block(mine, nplan["speaker"], loose), q.history, analysis,
+                                 blocks if agent["id"] == ORCH else "")
         notes = [depth.co_advisors_note(agent["id"], agents)]
         if will_merge:
             notes.append(TEAM_INPUT_NOTE)
@@ -458,6 +492,9 @@ async def chat(body: ChatIn) -> dict:
     answers = [
         {"id": a["id"], "display_name": a["display_name"], **res} for a, res in zip(agents, results)
     ]
+    if nplan and nplan["dropped"] and answers:  # owners over the cap: say so, don't drop items silently
+        note = numbered.dropped_note(nplan["dropped"], MAX_EXPERTS)
+        answers[-1]["text"] = f"{answers[-1].get('text') or ''}\n\n{note}".strip()
 
     merged = None
     good = [a for a in answers if a.get("text")]

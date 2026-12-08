@@ -32,7 +32,7 @@ All app agents share the skills `nlp-signals`, `advisor-answer` and `official-so
 Personas (in each agent file's `persona` field) describe expertise and working style only. Names span cultures and genders (5 women, 5 men among the app agents).
 
 ## Modes
-- **Auto:** a message that starts with advisors' first names ("Amara, ...", "@Priya ...", "Amara and Ingrid, ...") goes to them; "rerun" re-sends the previous message (see `advisor/addressing.py`). Otherwise the router picks up to 3 stage advisors (see the `routing-map` skill). Planning questions ("where do I start", "what's next") or no signal → Amara answers alone.
+- **Auto:** a message that starts with advisors' first names ("Amara, ...", "@Priya ...", "Amara and Ingrid, ...") goes to them; "rerun" re-sends the previous message (see `advisor/addressing.py`). A numbered reply ("1) yes 2) done") to an owner list in the last advisor reply goes item by item to each item's owner, with Skope's items to Amara (see `advisor/numbered.py`). Otherwise the router picks up to 3 stage advisors (see the `routing-map` skill). Planning questions ("where do I start", "what's next") or no signal → Amara answers alone.
 - **Whole team:** the same routing; each advisor writes brief input (about 150 words, no hand-offs) and Amara merges it into one plan with a "Where you are / Next milestone / By when" block. The UI shows only Amara's plan (the one card tagged Team plan), with the advisors' input in a collapsed "See each advisor's input" section.
 - **One agent:** pick Amara ("what's next?"), any stage advisor, or Jonas (web search) directly.
 
@@ -49,7 +49,7 @@ Personas (in each agent file's `persona` field) describe expertise and working s
 |---|---|
 | `nlp-signals` | How to read the NLTK/spaCy analysis fields; tone rule for negative sentiment |
 | `routing-map` | Entity ids and keywords mapped to the 8 stage advisors; 3-expert cap; fallback; how the test set is scored |
-| `advisor-answer` | Answer format: lead with the answer, about 100-150 words (up to about 400 on "go deeper"), don't repeat other advisors in the same reply, next steps phrased for a non-coder, cite official docs, stay in scope |
+| `advisor-answer` | Answer format: lead with the answer, about 100-150 words (up to about 400 on "go deeper"), don't repeat other advisors in the same reply, call the founder **Skope** (never "You" or "the user") when addressing them or assigning tasks, start each item of a task list with its owner (`1. **Priya:** …`, `2. **Skope:** …`), answer only your own items of a numbered reply, next steps phrased for a non-coder, cite official docs, stay in scope |
 | `official-sources` | Where the curated links live and the rules for citing them |
 
 ## Knowledge (`knowledge/<id>/`)

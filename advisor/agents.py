@@ -19,6 +19,9 @@ STAGE_ADVISORS = [
 ]
 ON_DEMAND = ["trend-scout"]  # not a stage advisor: routed on "meme"/"trending", or picked directly
 APP_AGENTS = ["orchestrator", *STAGE_ADVISORS, *ON_DEMAND]
+# The founder's name. Advisors always call the founder this, never "You" or "the user", when they
+# address the founder or assign the founder a task (see the advisor-answer skill).
+FOUNDER_NAME = "Skope"
 ADVISORS = STAGE_ADVISORS + ON_DEMAND  # ids a user may pick for single-advisor mode
 DIRECT = ["orchestrator", *ADVISORS]   # every id accepted as a chat mode
 

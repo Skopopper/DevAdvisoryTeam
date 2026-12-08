@@ -331,6 +331,7 @@ function showTyping(ids) {
 function renderAnalysis(analysis, routing, mode) {
   const sent = analysis.nltk.sentiment;
   const byName = routing.some((r) => r.reason?.startsWith("addressed by name"));
+  const byItem = routing.some((r) => r.reason?.startsWith("answering item"));
   const routeRows = routing.map((r) => `
     <li>${avatar(r.id, "avatar-sm")}<div><strong>${escapeHtml(state.experts[r.id]?.display_name || r.id)}</strong>
       ${r.score !== null && r.score !== undefined ? `<span class="score">score ${r.score}</span>` : ""}
@@ -339,7 +340,7 @@ function renderAnalysis(analysis, routing, mode) {
     <ul class="route-list">${routeRows}</ul>
     <p class="small">Sentiment: <span class="sent-label sent-${sent.label}">${sent.label}</span>
       <span class="mono">${sent.compound >= 0 ? "+" : ""}${sent.compound.toFixed(2)}</span>
-      <span class="muted">(NLTK VADER; ${byName ? "addressed by name, keyword routing skipped" : mode === "auto" || mode === "team" ? "advisors picked by the routing rules" : "advisor chosen by you"})</span></p>`;
+      <span class="muted">(NLTK VADER; ${byName ? "addressed by name, keyword routing skipped" : byItem ? "numbered reply: each item went to its owner in the last list" : mode === "auto" || mode === "team" ? "advisors picked by the routing rules" : "advisor chosen by you"})</span></p>`;
 }
 
 // ---------- sending ----------

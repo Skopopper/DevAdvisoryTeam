@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 from advisor import claude_client, storage
-from advisor.agents import load_agent
+from advisor.agents import FOUNDER_NAME, load_agent
 
 TRENDS_PER_ENTRY = 3
 MAX_SOURCES_PER_TREND = 3
@@ -41,7 +41,8 @@ def build_prompt(previous: list[dict], today: str) -> str:
         "Find the top 3 memes or internet trends right now (any topic, not only apps). "
         "You have at most 3 web searches; plan them.\n"
         "For each trend: a short title, one or two sentences on why it is trending, its status, "
-        "and 1-3 source links copied exactly from your search results.\n"
+        "and 1-3 source links copied exactly from your search results. If you mention the founder, call them "
+        f"{FOUNDER_NAME} (never \"the user\").\n"
         "Status: \"still trending\" if it is the same trend as one in your last entries below, "
         "otherwise \"new\".\n"
         f"Your last entries (newest first):\n{prev}\n"

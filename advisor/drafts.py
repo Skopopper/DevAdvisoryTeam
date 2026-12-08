@@ -11,7 +11,7 @@ import hashlib
 import json
 
 from advisor import claude_client, memory
-from advisor.agents import load_agent
+from advisor.agents import FOUNDER_NAME, load_agent
 from advisor.notebook import _json_from
 
 MAX_SUGGESTED = 5
@@ -71,7 +71,7 @@ def promote_prompt(kind: str, text: str) -> str:
     return (
         "<promote_task>\n"
         f"This is a task, not a chat. Ignore the usual answer format and any project_update block. Draft a project "
-        f"file for a new app project from the {what} below. Use only what it says; leave anything unknown empty "
+        f"file for a new app project from the {what} below ({FOUNDER_NAME} is the founder). Use only what it says; leave anything unknown empty "
         "(stage null). The name is short (a few words). Stage is a number 1-8. Deadlines are 'what + date' lines.\n"
         "Reply with only this JSON, no other text:\n"
         '{"name": "...", "app_idea": "...", "stage": 1, "next_milestone": "...", '
@@ -111,7 +111,7 @@ async def draft_project(kind: str, text: str) -> dict:
 def transcript(messages: list[dict]) -> str:
     lines = []
     for m in messages:
-        who = "Founder" if m["role"] == "user" else (m.get("speaker") or "Advisor")
+        who = FOUNDER_NAME if m["role"] == "user" else (m.get("speaker") or "Advisor")
         lines.append(f"{who}: {m['content'].strip()}")
     text = "\n\n".join(lines)
     return text[-TRANSCRIPT_CHARS:]  # the end of a long chat is the most current part
@@ -124,10 +124,11 @@ def tidy_prompt(project: dict) -> str:
 
     return (
         "<tidy_task>\n"
-        "This is a task, not a chat. Ignore the usual answer format and any project_update block. Tidy the founder's "
+        f"This is a task, not a chat. Ignore the usual answer format and any project_update block. Tidy {FOUNDER_NAME}'s "
         f"raw notes into a compact, organized version of at most {memory.NOTES_COMPACT_MAX} characters: short "
         "headed sections or bullets, keep every fact that matters, drop repetition. If there is an earlier compact "
-        "version, merge it in. Also list decisions and deadlines the notes state that are NOT already in the project "
+        f"version, merge it in. A task for the founder is labelled \"{FOUNDER_NAME}:\". Also list decisions and "
+        "deadlines the notes state that are NOT already in the project "
         f"file (at most {MAX_SUGGESTED} each; deadlines are 'what + date').\n"
         "Reply with only this JSON, no other text:\n"
         '{"compact": "...", "deadlines": ["..."], "key_decisions": ["..."]}\n'
