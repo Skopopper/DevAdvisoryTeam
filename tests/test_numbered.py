@@ -51,7 +51,8 @@ def test_templates_never_label_the_founder_you():
         drafts.tidy_prompt({"deadlines": [], "key_decisions": [], "notes_compact": "", "notes_raw": "x"}),
         drafts.promote_prompt("conversation", "hi"),
         drafts.transcript([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo", "speaker": "Amara"}]),
-        numbered.block([{"n": 3, "answer": "done", "list_text": "Skope: confirm", "owner": "self"}], "Amara"),
+        numbered.block([{"n": 3, "answer": "done", "list_text": "Skope: confirm", "title": "confirm", "owner": "self"}], "Amara"),
+        numbered.pairs_block([{"n": 3, "answer": "menu", "list_text": "Settings screen", "title": "Settings screen", "owner": None}], "Priya"),
     ]
     for text in rendered:
         for pat in YOU_LABEL:
@@ -65,12 +66,13 @@ def test_every_agent_prompt_names_skope_and_the_numbered_rule(aid):
     assert FOUNDER_NAME == "Skope" and "the founder is Skope" in p
     assert 'never "You" or "the user"' in p
     assert "answer only your own items" in p and "never take ownership of other items" in p
+    assert "the item's own title from the list" in p and "not a paraphrase of Skope's words" in p
 
 
 def test_skill_has_the_name_owner_and_numbered_rules():
     s = (ROOT / ".claude/skills/advisor-answer/SKILL.md").read_text()
     assert "The founder is **Skope**" in s and "`2. **Skope:** confirm the stage`" in s
-    assert "## Numbered replies" in s and "answer **only your own items**" in s
+    assert "## Numbered replies" in s and "**only your own items**" in s and "never work out yourself which item" in s
 
 
 def test_amara_plan_format_uses_owners_and_skope():
@@ -109,12 +111,16 @@ def test_unnumbered_messages_are_not_replies(msg):
 
 
 @pytest.mark.parametrize("text", [
-    "1. Do the brief\n2. Do the questions",          # no owners
     "1. **Priya:** finish the brief",                 # one item only
     "Just a paragraph with no list.",
 ])
-def test_lists_without_owners_dont_count(text):
+def test_no_list(text):
     assert numbered.parse_list(text) is None
+
+
+def test_a_list_without_owners_is_read_but_not_owner_routed():
+    lst = numbered.parse_list("1. Do the brief\n2. Do the questions")
+    assert set(lst) == {1, 2} and not numbered.owned(lst)
 
 
 def test_owner_formats():
@@ -160,7 +166,7 @@ def test_the_reported_reply_goes_item_by_item(client, monkeypatch):
     # each advisor sees only its own item (list item + Skope's answer), not the others
     assert "Proceed with brief" in question(c["product-designer"]) and "Proceed with draft" not in question(c["product-designer"])
     assert "revised client questions" in question(c["idea-validation"]) and "send it to Diego" not in question(c["idea-validation"])
-    assert "Done. It's correct." in question(c["orchestrator"]) and "acknowledge each in one short line" in question(c["orchestrator"])
+    assert "Done. It's correct" in question(c["orchestrator"]) and "acknowledge each in one short line" in question(c["orchestrator"])
     # ...plus the normal history
     assert all("<conversation_so_far>" in v and "Amara:" in v for v in c.values())
     assert body["merged"] is None
@@ -203,7 +209,7 @@ def test_a_number_with_no_item_is_not_guessed(client, monkeypatch):
     ids = [a["id"] for a in body["answers"]]
     assert ids[:3] == ["product-designer", "idea-validation", "orchestrator"]  # cap of 3 reached
     amara = by_agent(body, seen)["orchestrator"]
-    assert "Skope's answer to 4: How should I price" in amara and "ask one short question" in amara
+    assert "Skope's answer to 4: 'How should I price" in amara and "ask Skope one short question" in amara
     assert "item 4: no matching owner" in {r["id"]: r["reason"] for r in body["routing"]}["orchestrator"]
     # no other advisor saw item 4
     assert all("answer to 4" not in s["content"] for a, s in zip(body["answers"], seen) if a["id"] != "orchestrator")
@@ -276,3 +282,134 @@ def test_team_mode_numbered_reply_does_not_merge(client, monkeypatch):
     body = chat(client, THE_REPLY, mode="team", history=hist())
     assert body["merged"] is None and len(body["answers"]) == 3
     assert not any("<advisor_answers>" in s["content"] for s in seen)
+
+
+# ---------- lists without owners: numbers are paired with items in code ----------
+PRIYA_LIST = """Here's a simple screen list for your habit app:
+
+1. **Welcome screen** – one line on what the app does and a Start button.
+2. **Home screen** – today's habits as checkable cards, with a "+" button to add one.
+3. **Settings screen** – theme, reminder time and account.
+4. Themes: light and dark, plus 3 accent colors.
+5. Accessibility. Large text support and VoiceOver labels.
+
+Ask Diego to build them in this order."""
+PRIYA_REPLY = "3) This should not be a whole page. This can be a button in a corner or tucked in a menu"
+
+
+def test_titles_are_read_from_the_list():
+    lst = numbered.parse_list(PRIYA_LIST)
+    assert [lst[n]["title"] for n in range(1, 6)] == [
+        "Welcome screen", "Home screen", "Settings screen", "Themes", "Accessibility"]
+    assert not numbered.owned(lst)
+
+
+def test_priya_example_pairs_3_with_settings_screen(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, PRIYA_REPLY, history=hist(PRIYA_LIST, speaker="Priya"))
+    assert [a["id"] for a in body["answers"]] == ["product-designer"]  # the writer answers
+    assert body["routing"][0]["reason"] == "answering item 3 of Priya's list"
+    q = question(seen[0]["content"])
+    assert "Item 3 of your last reply: 'Settings screen – theme, reminder time and account'." in q
+    assert "Skope's answer: 'This should not be a whole page. This can be a button in a corner or tucked in a menu'." in q
+    assert 'Label your answer "3 (Settings screen): ..."' in q
+    assert "Home screen" not in q and '"+" button' not in q  # only the item Skope answered
+
+
+def test_inline_numbers_on_one_line_are_each_paired(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, "1) keep it 2) fewer cards 4) only dark mode", history=hist(PRIYA_LIST, speaker="Priya"))
+    assert [a["id"] for a in body["answers"]] == ["product-designer"]
+    q = question(seen[0]["content"])
+    for n, title, answer in [(1, "Welcome screen", "keep it"), (2, "Home screen", "fewer cards"), (4, "Themes", "only dark mode")]:
+        assert f"Item {n} of your last reply: '" in q and f'"{n} ({title}): ..."' in q and f"Skope's answer: '{answer}'" in q
+    assert "Settings screen" not in q
+
+
+def test_a_number_with_no_item_asks_instead_of_guessing(client, monkeypatch):
+    seen = record(monkeypatch)
+    chat(client, "3) a button is fine 9) what about widgets?", history=hist(PRIYA_LIST, speaker="Priya"))
+    q = question(seen[0]["content"])
+    assert "Skope's answer to 9: 'what about widgets?'" in q
+    assert "has no item 9. Don't guess what it refers to: ask Skope one short question about it." in q
+
+
+def test_no_matching_number_at_all_routes_normally(client, monkeypatch):
+    record(monkeypatch)
+    body = chat(client, "8) should I charge a subscription?", history=hist(PRIYA_LIST, speaker="Priya"))
+    assert not any(r["reason"].startswith("answering item") for r in body["routing"])
+
+
+def test_name_at_the_start_wins_but_still_gets_the_pairs(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, "Diego, 3) make it a button in a corner", history=hist(PRIYA_LIST, speaker="Priya"))
+    assert [a["id"] for a in body["answers"]] == ["build-lead"]
+    assert body["routing"][0]["reason"].startswith("addressed by name")
+    q = question(seen[0]["content"])
+    assert "Item 3 of Priya's last reply: 'Settings screen" in q and '"3 (Settings screen): ..."' in q
+
+
+def test_picked_advisor_mode_still_gets_the_pairs(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, PRIYA_REPLY, mode="build-lead", history=hist(PRIYA_LIST, speaker="Priya"))
+    assert [a["id"] for a in body["answers"]] == ["build-lead"]
+    assert "Item 3 of Priya's last reply: 'Settings screen" in question(seen[0]["content"])
+
+
+def test_unknown_writer_routes_normally_with_the_pairs(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, PRIYA_REPLY, history=hist(PRIYA_LIST, speaker="Someone"))
+    assert not any(r["reason"].startswith("answering item") for r in body["routing"])
+    assert all("Item 3 of Someone's last reply: 'Settings screen" in question(s["content"]) for s in seen)
+
+
+def test_owner_lists_still_route_per_item_with_pairs(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, THE_REPLY, history=hist())
+    assert [a["id"] for a in body["answers"]] == ["product-designer", "idea-validation", "orchestrator"]
+    c = by_agent(body, seen)
+    assert "Item 1 of Amara's last reply: '" in question(c["product-designer"])
+    assert "Item 3 of your last reply: '" in question(c["orchestrator"])  # Amara wrote the list
+
+
+def test_analyze_previews_the_writer(client):
+    r = client.post("/api/analyze", headers=PW,
+                    json={"message": PRIYA_REPLY, "mode": "auto", "history": hist(PRIYA_LIST, speaker="Priya")}).json()
+    assert r["directed"] and [x["id"] for x in r["routing"]] == ["product-designer"]
+
+
+TWO_LISTS = """Keep it to these:
+
+1. **Onboarding (one short screen):** a single welcome.
+2. **Today (home screen):** a list of today's habits.
+3. **Add or edit habit:** name, how often.
+4. **Progress:** a simple streak count.
+5. **Settings:** reminders on or off.
+
+Next steps:
+1. **Skope:** sketch these five screens on paper.
+2. **Skope:** write one sentence for each screen.
+3. **Priya:** turn your sketches into a short design brief."""
+
+
+def test_a_number_in_two_lists_asks_which_without_an_ai_call(client, monkeypatch):
+    seen = record(monkeypatch)
+    body = chat(client, "3) This should not be a whole page", history=hist(TWO_LISTS, speaker="Priya"))
+    assert seen == [] and body["notice"] and [a["id"] for a in body["answers"]] == ["product-designer"]
+    text = body["answers"][0]["text"]
+    assert text.startswith('Which item 3 do you mean: "Add or edit habit" or "turn your sketches into a short design brief"?')
+    assert "\n" not in text
+    r = client.post("/api/analyze", headers=PW, json={"message": "3) no", "history": hist(TWO_LISTS, speaker="Priya")}).json()
+    assert r["routing"][0]["reason"] == "item 3 fits more than one list: asking which"
+
+
+def test_a_number_only_in_one_list_uses_that_list(client, monkeypatch):
+    seen = record(monkeypatch)
+    chat(client, "5) This should not be a whole page", history=hist(TWO_LISTS, speaker="Priya"))
+    q = question(seen[0]["content"])
+    assert "Item 5 of your last reply: 'Settings: reminders on or off'." in q and '"5 (Settings): ..."' in q
+
+
+def test_skill_asks_for_one_numbered_list_per_answer():
+    s = (ROOT / ".claude/skills/advisor-answer/SKILL.md").read_text()
+    assert "**One numbered list per answer.**" in s

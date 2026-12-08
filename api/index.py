@@ -287,12 +287,22 @@ def _resolve(body: "AnalyzeIn") -> dict:
                         "mode": "team" if body.mode == "team" and len(ids) >= 2 else "auto",
                         "ids": (ids or prev_ids)[:MAX_EXPERTS]}
         return {"no_previous": True}
+    # A numbered reply ("1) yes 2) done") to a list in the last advisor reply: every number is paired
+    # with its list item in code, in every mode, so no advisor guesses which item a number means.
+    pairing = numbered.find(rest, body.history)
+    if pairing and pairing.get("ambiguous"):  # the number fits more than one list: ask, don't guess
+        return {**out, "which_list": pairing}
+    out["pairing"] = pairing
     if body.mode in ("auto", "team"):
-        out["ids"] = ids[:MAX_EXPERTS]
-        # A numbered reply ("1) yes 2) done") to an owner list in the last advisor reply goes item by
-        # item to each item's owner. A name at the start (above) wins; rerun is handled before this.
-        if not out["ids"]:
-            out["numbered"] = numbered.plan(body.message, body.history, MAX_EXPERTS)
+        out["ids"] = ids[:MAX_EXPERTS]  # a name at the start wins
+        if not out["ids"] and pairing:
+            if pairing["owned"]:  # items start with owners: item N goes to the owner of item N
+                out["numbered"] = numbered.plan(body.message, body.history, MAX_EXPERTS)
+            elif pairing["writer"]:  # no owners: the advisor who wrote the list answers
+                out["ids"] = [pairing["writer"]]
+                out["ids_reason"] = numbered.reason(
+                    [p for p in pairing["pairs"] if p["list_text"]] or pairing["pairs"], pairing["speaker"])
+            # else: normal routing below; the pairs still go to whoever answers
     return out
 
 
@@ -322,12 +332,24 @@ def _routing_after(resolved: dict, analysis: dict) -> list[dict]:
     if resolved.get("numbered"):
         return _numbered_routing(resolved["numbered"])
     if resolved["ids"]:
-        reason = ADDRESSED_REASON + (f" · {RERUN_REASON}" if resolved["rerun"] else "")
+        reason = resolved.get("ids_reason") or (ADDRESSED_REASON + (f" · {RERUN_REASON}" if resolved["rerun"] else ""))
         return [{"id": i, "score": None, "reason": reason} for i in resolved["ids"]]
     routing = _routing_for(resolved["mode"], analysis)
     if resolved["rerun"]:
         routing = [{**r, "reason": f"{RERUN_REASON} · {r['reason']}"} for r in routing]
     return routing
+
+
+def _which_list_reply(body: "ChatIn", analysis: dict, found: dict) -> dict:
+    """One short question, no AI call: which list a number means when the last reply had several."""
+    who = load_agent(found["writer"] or ORCH)
+    text = numbered.which_list_text(found)
+    return {"mode": body.mode, "analysis": analysis, "notice": True, "merged": None,
+            "routing": [{"id": who["id"], "score": None,
+                         "reason": f"item {found['n']} fits more than one list: asking which"}],
+            "answers": [{"id": who["id"], "display_name": who["display_name"], "text": text, "content": text,
+                         "stop_reason": "end_turn"}],
+            "conversation_id": None, "saved": False}
 
 
 def _no_rerun_reply(body: "ChatIn", analysis: dict) -> dict:
@@ -429,6 +451,10 @@ def analyze_route(body: AnalyzeIn) -> dict:
     if resolved.get("no_previous"):
         return {"analysis": analyze(body.message), "routing": [{"id": ORCH, "score": None,
                 "reason": "rerun: nothing to rerun"}], "directed": True}
+    if resolved.get("which_list"):
+        found = resolved["which_list"]
+        return {"analysis": analyze(body.message), "directed": True, "routing": [{
+            "id": found["writer"] or ORCH, "score": None, "reason": f"item {found['n']} fits more than one list: asking which"}]}
     analysis = analyze(resolved["message"])
     directed = bool(resolved["ids"]) or resolved["rerun"] or bool(resolved.get("numbered"))
     routing = _routing_after(resolved, analysis) if directed else route(analysis, MAX_EXPERTS)
@@ -440,6 +466,8 @@ async def chat(body: ChatIn) -> dict:
     resolved = _resolve(body)
     if resolved.get("no_previous"):
         return _no_rerun_reply(body, analyze(body.message))
+    if resolved.get("which_list"):
+        return _which_list_reply(body, analyze(body.message), resolved["which_list"])
     # q = what the advisors answer: the message itself, or for a rerun the previous message (with the
     # history before it). The founder's own words (body) are what gets saved.
     q = body.model_copy(update={"message": resolved["message"], "history": resolved["history"]})
@@ -454,12 +482,13 @@ async def chat(body: ChatIn) -> dict:
                                              for c in choices[:6]]}}
     routing = _routing_after(resolved, analysis)
     nplan = resolved.get("numbered")
+    pairing = resolved.get("pairing")
     if idea is not None and resolved["mode"] == "auto" and not resolved["ids"] and not nplan:
         routing = [{"id": ORCH, "score": None, "reason": "you asked to revisit a saved idea"}]
     content = _user_content(q.message, q.history, analysis)
 
     agents = [load_agent(r["id"]) for r in routing]
-    will_merge = resolved["mode"] == "team" and len(agents) >= 2 and not nplan  # numbered replies never merge
+    will_merge = resolved["mode"] == "team" and len(agents) >= 2 and not pairing  # numbered replies never merge
     # Only Amara sees the active project's file (with its compact notes) and a revisited idea.
     blocks = "\n\n".join(b for b in (memory.project_block(project) if project is not None else "",
                                       ideas.idea_block(idea) if idea is not None else "") if b)
@@ -472,8 +501,12 @@ async def chat(body: ChatIn) -> dict:
         if nplan:  # only this advisor's items (list item + Skope's answer), plus the normal history
             mine = nplan["groups"].get(agent["id"], [])
             loose = nplan["unmatched"] if agent["id"] in nplan.get("keyword_ids", []) else []
-            base = _user_content(numbered.block(mine, nplan["speaker"], loose), q.history, analysis,
-                                 blocks if agent["id"] == ORCH else "")
+            base = _user_content(numbered.block(mine, nplan["speaker"], loose, agent["id"], nplan["writer"]),
+                                 q.history, analysis, blocks if agent["id"] == ORCH else "")
+        elif pairing:  # a list without owners (or a name at the start): every pair goes to whoever answers
+            base = _user_content(numbered.pairs_block(pairing["pairs"], pairing["speaker"], agent["id"],
+                                                      pairing["writer"]),
+                                 q.history, analysis, blocks if agent["id"] == ORCH else "")
         notes = [depth.co_advisors_note(agent["id"], agents)]
         if will_merge:
             notes.append(TEAM_INPUT_NOTE)
